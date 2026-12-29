@@ -1,5 +1,6 @@
-// VN Gallery Unlocker. So far it recognises a game's engine, finds its
-// saves, backs them up and puts them back. It unlocks nothing yet.
+// VN Gallery Unlocker recognises the engine of a visual novel, finds its
+// saves, backs them up and opens the gallery. Undo puts the saves back.
+// So far it can open the gallery of TyranoScript games.
 package main
 
 import (
@@ -20,13 +21,14 @@ import (
 
 const usage = `How to use it:
 
-  check  GAME     tell the engine and where the saves are; changes nothing
+  check  GAME     tell the engine, the saves and the gallery; changes nothing
+  unlock GAME     back up the saves, then open the gallery
   backup GAME     copy all saves of the game
   list   GAME     show the backups
   undo   GAME     put the saves back as they were in the last backup
 
 GAME is the folder of the game or the program in it. You can also drop a
-game folder on this program: that is the same as check.
+game folder on this program: that is a check, and then you can type unlock.
 
 undo -full GAME     also when the game has saved since
 undo -id ID GAME    one certain backup out of the list
@@ -70,6 +72,7 @@ func (a *app) run(args []string) int {
 	id := set.String("id", "", "")
 	do := map[string]func(*engine.Game) error{
 		"check":  a.check,
+		"unlock": a.unlock,
 		"backup": a.backup,
 		"list":   a.list,
 		"undo":   func(g *engine.Game) error { return a.undo(g, *id, *full) },
@@ -77,7 +80,7 @@ func (a *app) run(args []string) int {
 	if do == nil {
 		if _, err := os.Stat(args[0]); err == nil && len(args) == 1 {
 			code := a.open(args[0], a.check)
-			a.wait(bufio.NewReader(a.in))
+			a.wait(bufio.NewReader(a.in), args[0])
 			return code
 		}
 		a.say(usage)
@@ -96,18 +99,46 @@ func (a *app) ask() int {
 	a.say("Paste the folder of a game and press Enter. This only looks and changes nothing.")
 	line, _ := in.ReadString('\n')
 	code := 2
-	if path := strings.Trim(strings.TrimSpace(line), `"`); path != "" {
+	path := strings.Trim(strings.TrimSpace(line), `"`)
+	if path != "" {
 		code = a.open(path, a.check)
 	} else {
 		a.say(usage)
 	}
-	a.wait(in)
+	a.wait(in, path)
 	return code
 }
 
-func (a *app) wait(in *bufio.Reader) {
-	a.say("\nPress Enter to close.")
-	in.ReadString('\n')
+// wait keeps the window open and takes the next word for the game in it.
+func (a *app) wait(in *bufio.Reader, path string) {
+	for {
+		offer := ""
+		if g, err := a.sys.Open(path); path != "" && err == nil {
+			if p, err := g.Plan(); err == nil && p.New > 0 {
+				offer = "Type unlock and press Enter to open the gallery. "
+			} else if b, err := a.vault.Latest(g.Folder); err == nil && b.After != nil {
+				offer = "Type undo and press Enter to take the unlock back. "
+			}
+		}
+		a.say("\n%sPress Enter to close.", offer)
+		line, err := in.ReadString('\n')
+		word := strings.ToLower(strings.TrimSpace(line))
+		do := map[string]func(*engine.Game) error{
+			"unlock": a.unlock,
+			"undo":   func(g *engine.Game) error { return a.undo(g, "", false) },
+		}[word]
+		switch {
+		case word == "" || offer == "":
+			return
+		case do == nil:
+			a.say("That was not understood, so nothing was done.")
+		default:
+			a.open(path, do)
+		}
+		if err != nil {
+			return
+		}
+	}
 }
 
 func (a *app) open(path string, do func(*engine.Game) error) int {
@@ -162,7 +193,52 @@ func (a *app) check(g *engine.Game) error {
 	for _, n := range g.Notes {
 		a.say("\n%s", n)
 	}
-	a.say("\nNothing was changed. Unlocking comes in a later version.")
+	next := ""
+	if len(g.Places) > 0 {
+		switch p, err := g.Plan(); {
+		case err != nil:
+			a.say("Gallery: %s.", sentence(err))
+		case p.New == 0:
+			a.say("Gallery: %s, all open", p)
+		default:
+			a.say("Gallery: %s, %d still closed", p, p.New)
+			next = " To open the gallery use unlock."
+		}
+	}
+	a.say("\nNothing was changed.%s", next)
+	return nil
+}
+
+// unlock opens the gallery: first a checked backup, then the change.
+func (a *app) unlock(g *engine.Game) error {
+	if err := a.closed(g); err != nil {
+		return err
+	}
+	p, err := g.Plan()
+	if err != nil {
+		return err
+	}
+	if p.New == 0 {
+		a.say("The gallery of %s is open already: %s. Nothing was changed.", g.Name, p)
+		return nil
+	}
+	b, err := a.create(g)
+	if err != nil {
+		return err
+	}
+	// The plan is made again from the saves that are now in the backup.
+	if p, err = g.Plan(); err != nil {
+		return err
+	}
+	if err := a.vault.Apply(b.ID, p.Files); err != nil {
+		return err
+	}
+	if now, err := g.Plan(); err != nil || now.New > 0 {
+		_, back := a.vault.Undo(b.ID, true)
+		return errors.Join(errors.New("the unlock did not hold, so the saves were put back"), err, back)
+	}
+	a.say("The gallery of %s is open: %s, %d of them new.", g.Name, p, p.New)
+	a.say("To take it back use undo.")
 	return nil
 }
 
@@ -191,13 +267,18 @@ func (a *app) backup(g *engine.Game) error {
 	if err := a.closed(g); err != nil {
 		return err
 	}
+	_, err := a.create(g)
+	return err
+}
+
+func (a *app) create(g *engine.Game) (*vault.Backup, error) {
 	b, err := a.vault.Create(g.Name, g.Folder, g.Places)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	a.say("Backed up %s of %s as %s.", files(b.Files()), g.Name, b.ID)
 	a.say("The copy was read back and compared: every byte is right.")
-	return nil
+	return b, nil
 }
 
 func (a *app) list(g *engine.Game) error {

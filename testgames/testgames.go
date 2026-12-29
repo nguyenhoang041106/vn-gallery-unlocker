@@ -6,9 +6,11 @@ package testgames
 import (
 	"archive/zip"
 	"bytes"
+	"embed"
 	"encoding/binary"
 	"encoding/json"
 	"os"
+	"path"
 	"path/filepath"
 	"strings"
 )
@@ -83,6 +85,12 @@ func Tyrano(id, title, saveMode string) map[string]string {
 		"data/scenario/first.ks":           "*start\n[jump storage=title.ks]\n",
 		"data/system/Config.tjs":           "\ufeff;System.title = \"" + title + "\"; // the title\r\n;projectID = " + id + ";\r\n;game_version = 1.2;\r\n;configSave = " + saveMode + ";\r\n",
 		"data/bgimage/room.jpg":            "picture",
+		"data/bgimage/sea.jpg":             "picture",
+		"data/bgimage/sunset.jpg":          "picture",
+		"data/scenario/tyrano.ks":          galleryTags,
+		"data/scenario/cg.ks":              "[cg_image_button graphic=\"room.jpg,sea.jpg\" no_graphic=\"no.png\"]\n[cg_image_button graphic=\"sunset.jpg\"]\n[cg_image_button graphic=\"lost.jpg\"]\n",
+		"data/scenario/replay.ks":          "[replay_image_button name=\"tea\" graphic=\"room.jpg\"]\n",
+		"data/scenario/scene1.ks":          "*start\n[cg storage=\"room.jpg\"]\n*tea|Tea time\n[setreplay name=\"tea\" storage=\"scene1.ks\" target=\"*tea\"]\nTea is ready.[l]\n[endreplay]\n",
 		"data/scenario/system/_preview.ks": "",
 	}
 }
@@ -91,7 +99,56 @@ func tyranoSaves(id string) files {
 	return files{id + "_sf.sav": "%7B%22cg_view%22%3A%7B%7D%7D", id + "_tyrano_data.sav": "%7B%22data%22%3A%5B%5D%7D"}
 }
 
-var leveldb = files{"CURRENT": "MANIFEST-000001\n", "MANIFEST-000001": "made up", "000003.log": "made up", "LOCK": "", "LOG": "made up"}
+// Written after the engine's own gallery tags, in fewer words.
+const galleryTags = `[macro name="cg_image_button"]
+[iscript]
+mp.graphic = mp.graphic.split(',');
+tf.is_cg_open = false;
+if(sf.cg_view[mp.graphic[0]]){ tf.is_cg_open = true; }
+[endscript]
+[endmacro]
+[macro name="cg"]
+[iscript]
+sf.cg_view[mp.storage] = "on";
+[endscript]
+[endmacro]
+[macro name="replay_image_button"]
+[iscript]
+tf.is_replay_open = false;
+if(sf.replay_view[mp.name]){ tf.is_replay_open = true; }
+[endscript]
+[endmacro]
+[macro name="setreplay"]
+[iscript]
+sf.replay_view[mp.name] = {storage:mp.storage, target:mp.target};
+[endscript]
+[endmacro]
+[return]
+`
+
+// The folders in web are browser storages with made-up saves in them,
+// written by a real browser: rain by a page out of a file, moon by a page
+// under an address of its own.
+//
+//go:embed web
+var web embed.FS
+
+// Web gives the browser storage of a made-up game.
+func Web(name string) map[string]string {
+	out := files{"LOCK": "", "LOG": "made up"}
+	list, err := web.ReadDir(path.Join("web", name))
+	if err != nil {
+		panic(err)
+	}
+	for _, e := range list {
+		data, err := web.ReadFile(path.Join("web", name, e.Name()))
+		if err != nil {
+			panic(err)
+		}
+		out[e.Name()] = string(data)
+	}
+	return out
+}
 
 // Asar packs files the way Electron does.
 func Asar(list map[string]string) []byte {
@@ -245,8 +302,8 @@ func Games() []Game {
 	ty := func(id, title, mode string) files { return files(Tyrano(id, title, mode)) }
 	return []Game{
 		{"Tea House", "TyranoScript", true, both(join(ty("teahouse", "Tea House", "file").under("resources/app"), files{"teahouse.exe": "MZ"}), here, tyranoSaves("teahouse"))},
-		{"Rain Diary", "TyranoScript", true, both(files{"rain.exe": "MZ", "resources/app.asar": string(Asar(ty("rain", "Rain Diary", "webstorage_compress")))}, at("APPDATA", "rain-app/Local Storage/leveldb"), leveldb)},
-		{"Paper Moon", "TyranoScript", true, both(files{"moon.exe": "MZ" + strings.Repeat("\x00", 4096) + string(Zip(ty("moon", "Paper Moon", "webstorage")))}, at("LOCALAPPDATA", "moon-app/User Data/Default/Local Storage/leveldb"), leveldb)},
+		{"Rain Diary", "TyranoScript", true, both(files{"rain.exe": "MZ", "resources/app.asar": string(Asar(ty("rain", "Rain Diary", "webstorage_compress")))}, at("APPDATA", "rain-app/Local Storage/leveldb"), Web("rain"))},
+		{"Paper Moon", "TyranoScript", true, both(files{"moon.exe": "MZ" + strings.Repeat("\x00", 4096) + string(Zip(ty("moon", "Paper Moon", "webstorage")))}, at("LOCALAPPDATA", "moon-app/User Data/Default/Local Storage/leveldb"), Web("moon"))},
 		{"Old Harbour", "NScripter", true, both(files{"harbour.exe": "MZ", "nscript.dat": NScript(script), "arc.nsa": "\x00\x00"}, here, nsSaves)},
 		{"Snow Letter", "NScripter", true, both(files{"onscripter-en.exe": "MZ", "0.txt": ";gameid SnowLetter\n*define\nsavedir \"slots\"\nglobalon\ngame\n*start\nend\n"}, at("ProgramData", "SnowLetter"), join(files{"envdata": "made up"}, files{"gloval.sav": "made up", "save1.dat": "made up"}.under("slots")))},
 		{"Night Bus", "KiriKiri", true, both(files{"nightbus.exe": KiriKiri2(""), "data.xp3": XP3 + "made up"}, here, files{"datasc.ksd": "%[]", "datasu.ksd": "%[]", "data0.bmp": "BM"}.under("savedata"))},

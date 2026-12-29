@@ -23,26 +23,46 @@ type Tyrano struct {
 
 // source reads a game's files, packed or not. Names have / in them.
 type source interface {
-	read(name string) ([]byte, error)
+	List() ([]string, error)
+	Read(name string) ([]byte, error)
 	Close() error
 }
 
 type loose string
 
-func (l loose) read(name string) ([]byte, error) {
+func (l loose) Read(name string) ([]byte, error) {
 	return os.ReadFile(filepath.Join(string(l), filepath.FromSlash(name)))
 }
 func (loose) Close() error { return nil }
 
+func (l loose) List() (out []string, err error) {
+	err = fs.WalkDir(os.DirFS(string(l)), "data", func(name string, d fs.DirEntry, err error) error {
+		if err == nil && d.Type().IsRegular() {
+			out = append(out, name)
+		}
+		return err
+	})
+	return out, err
+}
+
 type zipped struct{ *zip.ReadCloser }
 
-func (z zipped) read(name string) ([]byte, error) {
+func (z zipped) Read(name string) ([]byte, error) {
 	f, err := z.Open(name)
 	if err != nil {
 		return nil, err
 	}
 	defer f.Close()
 	return io.ReadAll(io.LimitReader(f, 64<<20))
+}
+
+func (z zipped) List() (out []string, err error) {
+	for _, f := range z.File {
+		if !f.FileInfo().IsDir() {
+			out = append(out, f.Name)
+		}
+	}
+	return out, nil
 }
 
 // asar is Electron's archive: sizes, a list in JSON, then the files.
@@ -84,7 +104,7 @@ func openAsar(name string) (*asar, error) {
 	return a, nil
 }
 
-func (a *asar) read(name string) ([]byte, error) {
+func (a *asar) Read(name string) ([]byte, error) {
 	at, parts := a.files, strings.Split(name, "/")
 	for _, p := range parts[:len(parts)-1] {
 		at = at[p].Files
@@ -94,13 +114,28 @@ func (a *asar) read(name string) ([]byte, error) {
 		return nil, fs.ErrNotExist
 	}
 	if e.Unpacked {
-		return loose(a.Name() + ".unpacked").read(name)
+		return loose(a.Name() + ".unpacked").Read(name)
 	}
 	off, err := strconv.ParseInt(e.Offset, 10, 64)
 	if err != nil || e.Size < 0 || e.Size > 64<<20 {
 		return nil, errors.New("bad entry in the asar archive")
 	}
 	return io.ReadAll(io.NewSectionReader(a, a.start+off, e.Size))
+}
+
+func (a *asar) List() (out []string, err error) {
+	var walk func(string, map[string]asarEntry)
+	walk = func(dir string, files map[string]asarEntry) {
+		for name, e := range files {
+			if e.Files != nil {
+				walk(dir+name+"/", e.Files)
+			} else {
+				out = append(out, dir+name)
+			}
+		}
+	}
+	walk("", a.files)
+	return out, nil
 }
 
 const tyranoConfig = "data/system/Config.tjs"
@@ -114,7 +149,7 @@ func tyranoSource(dir string) (source, string) {
 		}
 	}
 	if a, err := openAsar(filepath.Join(dir, "resources", "app.asar")); err == nil {
-		if _, err := a.read(tyranoConfig); err == nil {
+		if _, err := a.Read(tyranoConfig); err == nil {
 			return a, "resources/app.asar"
 		}
 		a.Close()
@@ -133,13 +168,13 @@ func tyranoSource(dir string) (source, string) {
 	return nil, ""
 }
 
-func tyrano(s System, g *Game) bool {
+func isTyrano(s System, g *Game) bool {
 	src, form := tyranoSource(g.Folder)
 	if src == nil {
 		return false
 	}
 	defer src.Close()
-	text, err := src.read(tyranoConfig)
+	text, err := src.Read(tyranoConfig)
 	if err != nil {
 		return false
 	}
@@ -151,7 +186,7 @@ func tyrano(s System, g *Game) bool {
 	t := &Tyrano{ID: config["projectID"], Save: config["configSave"]}
 	g.Tyrano = t
 	var pack struct{ Name, ProductName string }
-	if data, err := src.read("package.json"); err == nil {
+	if data, err := src.Read("package.json"); err == nil {
 		json.Unmarshal(data, &pack)
 	}
 	t.App = pack.Name
