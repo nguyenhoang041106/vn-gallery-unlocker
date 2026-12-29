@@ -3,17 +3,20 @@ package engine
 import (
 	"bytes"
 	"fmt"
+	"maps"
 	"os"
 	"path/filepath"
 	"regexp"
 	"strings"
+
+	"vngalleryunlocker/nscripter"
 )
 
 // nsFiles are the names of everything NScripter and ONScripter save.
 var nsFiles = []string{"save*.dat", "gloval.sav", "global.sav", "envdata", "nscrllog.dat", "nscrflog.dat", "kidoku.dat"}
 
-// nscripter follows the order in which ONScripter looks for the script.
-func nscripter(s System, g *Game) bool {
+// isNScripter follows the order in which ONScripter looks for the script.
+func isNScripter(s System, g *Game) bool {
 	script, name := nsScript(g.Folder)
 	if name == "" || script != nil && !nsStart.Match(script) {
 		return false
@@ -27,11 +30,8 @@ func nscripter(s System, g *Game) bool {
 	if script == nil {
 		return true
 	}
-	if m := nsSaveDir.FindSubmatch(nsDefine(script)); m != nil {
-		dir := filepath.FromSlash(strings.ReplaceAll(string(m[1]), `\`, "/"))
-		if filepath.IsLocal(dir) && dir != "." {
-			s.saves(g, filepath.Join(g.Folder, dir))
-		}
+	if dir := nsFolder(nsSaveDir, script); dir != "" {
+		s.saves(g, filepath.Join(g.Folder, dir))
 	}
 	id := onsID(script)
 	if data, err := os.ReadFile(filepath.Join(g.Folder, "game.id")); err == nil {
@@ -97,7 +97,21 @@ func nsLines(data []byte) []byte {
 }
 
 var nsSaveDir = regexp.MustCompile(`(?mi)^[ \t]*savedir[ \t]*"([^"\n]+)"`)
+var nsaDir = regexp.MustCompile(`(?mi)^[ \t]*nsadir[ \t]*"([^"\n]+)"`)
 var nsStart = regexp.MustCompile(`(?mi)^[ \t]*(game|\*start)\b`)
+
+// nsFolder is a folder inside the game that its settings name, or nothing.
+func nsFolder(what *regexp.Regexp, script []byte) string {
+	m := what.FindSubmatch(nsDefine(script))
+	if m == nil {
+		return ""
+	}
+	dir := filepath.FromSlash(strings.ReplaceAll(string(m[1]), `\`, "/"))
+	if !filepath.IsLocal(dir) || dir == "." {
+		return ""
+	}
+	return dir
+}
 
 // nsDefine is the part of a script before the game starts, with settings.
 func nsDefine(script []byte) []byte {
@@ -124,4 +138,88 @@ func onsID(script []byte) string {
 
 func ascii(s string) bool {
 	return !strings.ContainsFunc(s, func(r rune) bool { return r < ' ' || r > '~' })
+}
+
+func (g *Game) planNScripter() (*Plan, error) {
+	script, _ := nsScript(g.Folder)
+	if script == nil {
+		return nil, ErrUnknown
+	}
+	files, err := nscripter.List(g.Folder, nsFolder(nsaDir, script))
+	if err != nil {
+		return nil, err
+	}
+	found := nscripter.Scan(script, files)
+	if len(found.Files)+len(found.Labels)+len(found.Flags) == 0 {
+		if found.Unclear > 0 {
+			return nil, ErrCustom
+		}
+		return nil, ErrNoGallery
+	}
+	p := &Plan{Pictures: len(found.Files), Scenes: len(found.Labels), Marks: len(found.Flags), Missing: found.Missing, Unclear: found.Unclear, Files: map[string][]byte{}}
+	add := func(names []string) func([]byte) ([]byte, int, error) {
+		return func(log []byte) ([]byte, int, error) { return nscripter.AddNames(log, names) }
+	}
+	parts := []struct {
+		need  int
+		files []string
+		open  func([]byte) ([]byte, int, error)
+	}{
+		{len(found.Files), []string{"nscrflog.dat"}, add(found.Files)},
+		{len(found.Labels), []string{"nscrllog.dat"}, add(found.Labels)},
+		{len(found.Flags), []string{"gloval.sav", "global.sav"}, found.SetFlags},
+	}
+	played := false
+places:
+	for _, place := range g.Places {
+		total, files := 0, map[string][]byte{}
+		for _, part := range parts {
+			if part.need == 0 {
+				continue
+			}
+			path, data, err := nsRead(place.Path, part.files)
+			if err != nil {
+				return nil, err
+			}
+			if path == "" {
+				// The engines write all these files together when a game is
+				// closed, so this is not where it keeps its marks.
+				continue places
+			}
+			data, added, err := part.open(data)
+			if err != nil {
+				return nil, err
+			}
+			if added > 0 {
+				total += added
+				files[path] = data
+			}
+		}
+		played = true
+		p.New = max(p.New, total)
+		maps.Copy(p.Files, files)
+	}
+	if !played {
+		return nil, ErrNotPlayed
+	}
+	return p, nil
+}
+
+// nsRead reads the first of some files that a folder has, whatever letters
+// its name is in.
+func nsRead(dir string, names []string) (string, []byte, error) {
+	list, err := os.ReadDir(dir)
+	if err != nil {
+		return "", nil, err
+	}
+	for _, name := range names {
+		for _, e := range list {
+			if e.Type().IsRegular() && strings.EqualFold(e.Name(), name) {
+				path := filepath.Join(dir, e.Name())
+				data, err := os.ReadFile(path)
+				return path, data, err
+			}
+		}
+	}
+	return "", nil, nil
 }

@@ -15,6 +15,7 @@ import (
 )
 
 var (
+	ErrLocked     = errors.New("the game's scripts were locked by its maker, and this tool does not open locked scripts")
 	ErrNotYet     = errors.New("unlocking games of this engine comes in a later version")
 	ErrNotPlayed  = errors.New("the game has not saved anything the gallery uses yet: start it once, close it and try again")
 	ErrOldStorage = errors.New("this game keeps its saves in the old browser storage, which this tool can back up but not change")
@@ -26,6 +27,7 @@ var (
 type Plan struct {
 	Pictures int // in the gallery and in the game's files
 	Scenes   int
+	Marks    int // numbers that the story sets for its gallery
 	New      int // of these, how many are not open yet
 	Missing  int // left out because the game does not hold them
 	Unclear  int // left out because the game names them only while playing
@@ -34,7 +36,12 @@ type Plan struct {
 
 // String says it in words, with what was left out.
 func (p *Plan) String() string {
-	s := count(p.Pictures, "picture") + " and " + count(p.Scenes, "scene")
+	s := count(p.Pictures, "picture")
+	if p.Marks > 0 {
+		s += ", " + count(p.Scenes, "scene") + " and " + count(p.Marks, "numbered mark")
+	} else {
+		s += " and " + count(p.Scenes, "scene")
+	}
 	left := ""
 	if p.Missing == 1 {
 		left = ", 1 entry that the game does not hold left out"
@@ -56,6 +63,12 @@ func count(n int, word string) string {
 
 // Plan works out how to open a game's gallery.
 func (g *Game) Plan() (*Plan, error) {
+	if g.Protected != "" {
+		return nil, ErrLocked
+	}
+	if g.Engine == "NScripter" {
+		return g.planNScripter()
+	}
 	if g.Tyrano == nil {
 		return nil, ErrNotYet
 	}

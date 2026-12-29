@@ -1,6 +1,7 @@
 // Package testgames writes small made-up games, each laid out like a real
 // one of its engine, with made-up saves of a made-up player. They hold no
-// engine and no real game, so they cannot be played.
+// engine and no real game. Harbour can be played with ONScripter once it is
+// given a font.
 package testgames
 
 import (
@@ -9,9 +10,11 @@ import (
 	"embed"
 	"encoding/binary"
 	"encoding/json"
+	"maps"
 	"os"
 	"path"
 	"path/filepath"
+	"slices"
 	"strings"
 )
 
@@ -278,9 +281,180 @@ func Wide(s string) string {
 	return b.String()
 }
 
-const script = ";mode640\r\n*define\r\nglobalon\r\ngame\r\n*start\r\nbg \"cg\\a.jpg\",1\r\nend\r\n"
+// harbour is a whole small game: a story with a short and a long way, and a
+// gallery that is locked in each of the ways the engine offers. The names in
+// it are made up, and harbour4.bmp is not in the game.
+const harbour = `;mode640
+*define
+nsa
+globalon
+filelog
+labellog
+transmode copy
+numalias way,30
+numalias pic,31
+numalias card,32
+numalias speed,220
+stralias grey,"ui\locked.bmp"
+game
+*start
+bg black,1
+*title
+csp -1
+btndef clear
+lsp 10,"ui\start.bmp",20,400:spbtn 10,1
+; The gallery shows up once the story was finished.
+if %200=1 lsp 11,"ui\gallery.bmp",120,400:spbtn 11,2
+if %speed=0 lsp 12,"ui\slow.bmp",220,400:spbtn 12,3
+if %speed=1 lsp 12,"ui\fast.bmp",220,400:spbtn 12,4
+lsp 13,"ui\end.bmp",320,400:spbtn 13,5
+print 1
+*choose
+btnwait %0
+if %0=1 goto *story
+if %0=2 & %200=1 goto *gallery
+if %0=3 mov %speed,1:goto *title
+if %0=4 mov %speed,0:goto *title
+if %0=5 end
+goto *choose
 
-var nsSaves = files{"gloval.sav": "made up", "envdata": "made up", "save1.dat": "made up", "NScrflog.dat": "made up"}
+*story
+csp -1
+btndef clear
+bg "cg\harbour0.bmp",1
+lsp 14,"ui\start.bmp",20,400:spbtn 14,1
+lsp 15,"ui\end.bmp",320,400:spbtn 15,2
+print 1
+btnwait %way
+if %way=2 bg black,1:goto *title
+if %way<>1 goto *story
+csp -1
+for %pic=1 to 3
+itoa $1,%pic
+bg "cg\harbour"+$1+".bmp",1
+next
+gosub *storm
+gosub *ferry
+bg black,1
+mov %210,1
+mov %211,1:mov %212,1
+mov %200,1
+goto *title
+
+*storm
+bg "ev\storm.bmp",1
+click
+return
+*ferry
+bg "ev\ferry.bmp",1
+click
+return
+
+*gallery
+csp -1
+btndef clear
+for %pic=0 to 4
+itoa $1,%pic
+mov $2,"cg\harbour"+$1+".bmp"
+lsp 20+%pic,($2)$2 grey,20+%pic*100,20
+if fchk $2 spbtn 20+%pic,20+%pic
+next
+lsp 30,grey,20,140
+lsp 31,grey,120,140
+if lchk *storm lsp 30,"ui\storm.bmp",20,140:spbtn 30,30
+if lchk *ferry lsp 31,"ui\ferry.bmp",120,140:spbtn 31,31
+for %pic=0 to 2
+mov %card,210+%pic
+if %%card=0 lsp 40+%pic,grey,20+%pic*100,260
+if %%card=1 lsp 40+%pic,"ui\ending.bmp",20+%pic*100,260
+next
+lsp 13,"ui\end.bmp",320,400:spbtn 13,5
+print 1
+btnwait %0
+if %0=5 goto *title
+if %0=30 csp -1:gosub *storm
+if %0=31 csp -1:gosub *ferry
+bg black,1
+goto *gallery
+`
+
+// Harbour is that game with its script and its archive.
+func Harbour() map[string]string {
+	dos := strings.ReplaceAll(harbour, "\n", "\r\n")
+	return files{"harbour.exe": "MZ", "nscript.dat": NScript(dos), "arc.nsa": string(Nsa(map[string]string{
+		`cg\harbour0.bmp`: bmp(80, 80, 0x2040c0), `cg\harbour1.bmp`: bmp(80, 80, 0x3060d0), `cg\harbour2.bmp`: bmp(80, 80, 0x4080e0), `cg\harbour3.bmp`: bmp(80, 80, 0x50a0f0),
+		`ev\storm.bmp`: bmp(80, 80, 0x008000), `ev\ferry.bmp`: bmp(80, 80, 0x00c000),
+		`ui\storm.bmp`: bmp(80, 80, 0x008000), `ui\ferry.bmp`: bmp(80, 80, 0x00c000), `ui\ending.bmp`: bmp(80, 80, 0xe0c020), `ui\locked.bmp`: bmp(80, 80, 0x808080),
+		`ui\start.bmp`: bmp(80, 40, 0xffffff), `ui\gallery.bmp`: bmp(80, 40, 0xe000e0), `ui\slow.bmp`: bmp(80, 40, 0x00a0a0), `ui\fast.bmp`: bmp(80, 40, 0x00ffff), `ui\end.bmp`: bmp(80, 40, 0xff0000),
+	}))}
+}
+
+// bmp is a picture of one colour.
+func bmp(w, h int, colour uint32) string {
+	le := binary.LittleEndian
+	row := (w*3 + 3) &^ 3
+	b := append([]byte("BM"), make([]byte, 52+row*h)...)
+	le.PutUint32(b[2:], uint32(len(b)))
+	le.PutUint32(b[10:], 54)
+	le.PutUint32(b[14:], 40)
+	le.PutUint32(b[18:], uint32(w))
+	le.PutUint32(b[22:], uint32(h))
+	le.PutUint16(b[26:], 1)
+	le.PutUint16(b[28:], 24)
+	for y := range h {
+		for x := range w {
+			at := 54 + y*row + x*3
+			b[at], b[at+1], b[at+2] = byte(colour), byte(colour>>8), byte(colour>>16)
+		}
+	}
+	return string(b)
+}
+
+// Nsa packs files the way arc.nsa does, without squeezing them.
+func Nsa(list map[string]string) []byte {
+	be := binary.BigEndian
+	head, body := []byte{}, []byte{}
+	for _, name := range slices.Sorted(maps.Keys(list)) {
+		head = append(append(head, name...), 0, 0)
+		head = be.AppendUint32(head, uint32(len(body)))
+		head = be.AppendUint32(head, uint32(len(list[name])))
+		head = be.AppendUint32(head, uint32(len(list[name])))
+		body = append(body, list[name]...)
+	}
+	out := be.AppendUint16(nil, uint16(len(list)))
+	out = be.AppendUint32(out, uint32(6+len(head)))
+	return slices.Concat(out, head, body)
+}
+
+// Seen is a list of what was seen the way the engine keeps it.
+func Seen(names ...string) string {
+	b := []byte(itoa(len(names)) + "\n")
+	for _, name := range names {
+		b = append(b, '"')
+		for _, c := range []byte(name) {
+			b = append(b, c^0x84)
+		}
+		b = append(b, '"')
+	}
+	return string(b)
+}
+
+// Numbers are the variables that the engine keeps, from 200 on.
+func Numbers(set map[int]int) string {
+	var b []byte
+	for n := 200; n < 4096; n++ {
+		b = append(binary.LittleEndian.AppendUint32(b, uint32(set[n])), 0)
+	}
+	return string(b)
+}
+
+// nsSaves are those of a player who went the short way once and made the
+// text fast.
+var nsSaves = files{
+	"gloval.sav": Numbers(map[int]int{220: 1}), "envdata": "made up", "save1.dat": "made up",
+	"NScrflog.dat": Seen("CURSOR0.BMP", "CURSOR1.BMP", `UI\START.BMP`, `UI\SLOW.BMP`, `UI\END.BMP`, `CG\HARBOUR0.BMP`, `UI\FAST.BMP`),
+	"NScrllog.dat": Seen("START", "TITLE", "CHOOSE", "STORY"),
+}
 
 // Games lists every made-up game.
 func Games() []Game {
@@ -304,7 +478,7 @@ func Games() []Game {
 		{"Tea House", "TyranoScript", true, both(join(ty("teahouse", "Tea House", "file").under("resources/app"), files{"teahouse.exe": "MZ"}), here, tyranoSaves("teahouse"))},
 		{"Rain Diary", "TyranoScript", true, both(files{"rain.exe": "MZ", "resources/app.asar": string(Asar(ty("rain", "Rain Diary", "webstorage_compress")))}, at("APPDATA", "rain-app/Local Storage/leveldb"), Web("rain"))},
 		{"Paper Moon", "TyranoScript", true, both(files{"moon.exe": "MZ" + strings.Repeat("\x00", 4096) + string(Zip(ty("moon", "Paper Moon", "webstorage")))}, at("LOCALAPPDATA", "moon-app/User Data/Default/Local Storage/leveldb"), Web("moon"))},
-		{"Old Harbour", "NScripter", true, both(files{"harbour.exe": "MZ", "nscript.dat": NScript(script), "arc.nsa": "\x00\x00"}, here, nsSaves)},
+		{"Old Harbour", "NScripter", true, both(Harbour(), here, nsSaves)},
 		{"Snow Letter", "NScripter", true, both(files{"onscripter-en.exe": "MZ", "0.txt": ";gameid SnowLetter\n*define\nsavedir \"slots\"\nglobalon\ngame\n*start\nend\n"}, at("ProgramData", "SnowLetter"), join(files{"envdata": "made up"}, files{"gloval.sav": "made up", "save1.dat": "made up"}.under("slots")))},
 		{"Night Bus", "KiriKiri", true, both(files{"nightbus.exe": KiriKiri2(""), "data.xp3": XP3 + "made up"}, here, files{"datasc.ksd": "%[]", "datasu.ksd": "%[]", "data0.bmp": "BM"}.under("savedata"))},
 		{"Glass Garden", "KiriKiri", true, both(files{"garden.exe": KiriKiriZ("; options\r\n-datapath=\"$(personalpath)\\\\GlassGarden\"\r\n"), "data.xp3": XP3 + "made up"}, at("USERPROFILE", "Documents/GlassGarden"), files{"datasu.ksd": "%[]"})},

@@ -53,7 +53,7 @@ func has(t *testing.T, text string, want ...string) {
 
 func TestCheckTellsAndChangesNothing(t *testing.T) {
 	d := newDesk(t)
-	has(t, d.try(t, 0, "check", filepath.Join(d.games, "Old Harbour")), "NScripter", "Old Harbour", "4 save files", "Nothing was changed")
+	has(t, d.try(t, 0, "check", filepath.Join(d.games, "Old Harbour")), "NScripter", "Old Harbour", "5 save files", "4 pictures", "9 still closed", "Nothing was changed")
 	has(t, d.try(t, 0, "check", filepath.Join(d.games, "Sealed Box")), "locked by its maker")
 	has(t, d.try(t, 1, "check", filepath.Join(d.games, "Mystery Disc")), "does not look like")
 	has(t, d.try(t, 1, "check", d.games), "10 games", "Night Bus")
@@ -79,9 +79,9 @@ func TestStartedWithNothingAsksForAFolder(t *testing.T) {
 func TestBackupThenUndo(t *testing.T) {
 	d := newDesk(t)
 	game := filepath.Join(d.games, "Old Harbour")
-	save := filepath.Join(game, "gloval.sav")
+	save := filepath.Join(game, "envdata")
 	has(t, d.try(t, 1, "undo", game), "nothing to undo")
-	has(t, d.try(t, 0, "backup", game), "4 save files", "read back and compared")
+	has(t, d.try(t, 0, "backup", game), "5 save files", "read back and compared")
 	has(t, d.try(t, 0, "undo", game), "already as they were")
 	d.try(t, 0, "backup", game)
 	os.WriteFile(save, []byte("played on"), 0o644)
@@ -155,18 +155,22 @@ func changes(was, is map[string]string) int {
 	return n
 }
 
-func TestUnlockThenUndoForEveryTyranoSave(t *testing.T) {
-	for title, fresh := range map[string]string{"Tea House": "3 still closed", "Rain Diary": "2 still closed", "Paper Moon": "3 still closed"} {
+func TestUnlockThenUndoForEveryKindOfSave(t *testing.T) {
+	for title, fresh := range map[string]string{"Tea House": "3 still closed", "Rain Diary": "2 still closed", "Paper Moon": "3 still closed", "Old Harbour": "9 still closed"} {
+		found, files := "2 pictures and 1 scene", 1
+		if title == "Old Harbour" {
+			found, files = "4 pictures, 2 scenes and 4 numbered marks", 3
+		}
 		d := newDesk(t)
 		game := filepath.Join(d.games, title)
 		all := []string{d.games, filepath.Join(d.games, "..", "Player")}
 		was := tree(t, all...)
-		has(t, d.try(t, 0, "check", game), "2 pictures and 1 scene", fresh, "1 entry", "Nothing was changed", "unlock")
+		has(t, d.try(t, 0, "check", game), found, fresh, "1 entry", "Nothing was changed", "unlock")
 		if n := changes(was, tree(t, all...)); n != 0 {
 			t.Fatalf("%s: a check changed %d files", title, n)
 		}
 		has(t, d.try(t, 0, "unlock", game), "Backed up", "every byte is right", "The gallery of "+title+" is open", "undo")
-		if n := changes(was, tree(t, all...)); n != 1 {
+		if n := changes(was, tree(t, all...)); n != files {
 			t.Errorf("%s: the unlock changed %d files", title, n)
 		}
 		has(t, d.try(t, 0, "check", game), "all open")
@@ -182,7 +186,7 @@ func TestNoUnlockWithoutAGoodReason(t *testing.T) {
 	d := newDesk(t)
 	tea := filepath.Join(d.games, "Tea House")
 	was := tree(t, d.games)
-	has(t, d.try(t, 1, "unlock", filepath.Join(d.games, "Old Harbour")), "later version")
+	has(t, d.try(t, 1, "unlock", filepath.Join(d.games, "Night Bus")), "later version")
 	d.running = func(string) ([]string, error) { return []string{"teahouse.exe"}, nil }
 	has(t, d.try(t, 1, "unlock", tea), "Close the game first")
 	d.running = func(string) ([]string, error) { return nil, nil }
@@ -205,7 +209,7 @@ func TestUnlockAndUndoByTypingInTheWindow(t *testing.T) {
 	d.in = strings.NewReader("")
 	d.try(t, 0, tea) // no input at all must end
 	d.in = strings.NewReader("\n")
-	if text := d.try(t, 0, filepath.Join(d.games, "Old Harbour")); strings.Contains(text, "Type unlock") {
+	if text := d.try(t, 0, filepath.Join(d.games, "Night Bus")); strings.Contains(text, "Type unlock") {
 		t.Error("offers an unlock it cannot do")
 	}
 }

@@ -8,6 +8,7 @@ import (
 	"testing"
 	"unicode/utf16"
 
+	"vngalleryunlocker/nscripter"
 	"vngalleryunlocker/testgames"
 	"vngalleryunlocker/tyrano"
 )
@@ -130,7 +131,7 @@ func TestSaysWhenAGalleryIsNotUnderstood(t *testing.T) {
 
 func TestOtherEnginesHaveNoPlanYet(t *testing.T) {
 	m := write(t)
-	if _, err := m.open(t, "Old Harbour").Plan(); !errors.Is(err, ErrNotYet) {
+	if _, err := m.open(t, "Night Bus").Plan(); !errors.Is(err, ErrNotYet) {
 		t.Error(err)
 	}
 }
@@ -180,5 +181,104 @@ func TestWebTextKeepsEveryLetter(t *testing.T) {
 		if back := string(utf16.Decode(webText(b))); back != text || len(b) != want {
 			t.Errorf("%q became %q in %d bytes", text, back, len(b))
 		}
+	}
+}
+
+func TestPlansTheUnlockOfAnNScripterGame(t *testing.T) {
+	m := write(t)
+	p := m.plan(t, "Old Harbour")
+	if p.Pictures != 4 || p.Scenes != 2 || p.Marks != 4 || p.New != 9 || p.Missing != 1 || p.Unclear != 0 || len(p.Files) != 3 {
+		t.Errorf("%+v", p.String())
+	}
+	if want := "4 pictures, 2 scenes and 4 numbered marks, 1 entry that the game does not hold left out"; p.String() != want {
+		t.Error(p)
+	}
+	do(t, p)
+	dir := filepath.Join(m.dir, "Old Harbour")
+	for name, want := range map[string]string{
+		"gloval.sav":   testgames.Numbers(map[int]int{200: 1, 210: 1, 211: 1, 212: 1, 220: 1}),
+		"NScrflog.dat": testgames.Seen("CURSOR0.BMP", "CURSOR1.BMP", `UI\START.BMP`, `UI\SLOW.BMP`, `UI\END.BMP`, `CG\HARBOUR0.BMP`, `UI\FAST.BMP`, `CG\HARBOUR1.BMP`, `CG\HARBOUR2.BMP`, `CG\HARBOUR3.BMP`),
+		"NScrllog.dat": testgames.Seen("START", "TITLE", "CHOOSE", "STORY", "FERRY", "STORM"),
+	} {
+		if got, _ := os.ReadFile(filepath.Join(dir, name)); string(got) != want {
+			t.Errorf("%s: %q", name, got[:min(len(got), 300)])
+		}
+	}
+	if p = m.plan(t, "Old Harbour"); p.New != 0 || len(p.Files) != 0 {
+		t.Errorf("after the unlock still %d new", p.New)
+	}
+}
+
+func TestNScripterGamesWithoutAPlan(t *testing.T) {
+	m := write(t)
+	dir := filepath.Join(m.dir, "Old Harbour")
+	want := func(target error) {
+		t.Helper()
+		if p, err := m.open(t, "Old Harbour").Plan(); !errors.Is(err, target) {
+			t.Error(p, err)
+		}
+	}
+	put := func(name, data string) {
+		if err := os.WriteFile(filepath.Join(dir, name), []byte(data), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	put("gloval.sav", "made up")
+	want(nscripter.ErrSave)
+	os.Remove(filepath.Join(dir, "gloval.sav"))
+	want(ErrNotPlayed)
+	put("global.sav", testgames.Numbers(nil))
+	if p := m.plan(t, "Old Harbour"); p.New != 9 {
+		t.Error(p.New)
+	}
+	put("NScrllog.dat", "")
+	want(nscripter.ErrSave)
+	put("arc.nsa", "\x00\x05cut")
+	want(nscripter.ErrArchive)
+	os.Remove(filepath.Join(dir, "nscript.dat"))
+	put("0.txt", "*define\nfilelog\ngame\n*start\ninput $1,\"\",9,0\nif fchk $1 click\nend\n")
+	os.Remove(filepath.Join(dir, "arc.nsa"))
+	want(ErrCustom)
+	put("0.txt", "*define\nfilelog\ngame\n*start\nend\n")
+	want(ErrNoGallery)
+	if _, err := m.open(t, "Sealed Box").Plan(); !errors.Is(err, ErrLocked) {
+		t.Error(err)
+	}
+}
+
+// Every folder in which the game may have saved gets the unlock.
+func TestNScripterSavesInTwoPlaces(t *testing.T) {
+	m := write(t)
+	dir := filepath.Join(m.dir, "Old Harbour")
+	os.Mkdir(filepath.Join(dir, "sav"), 0o755)
+	for _, name := range []string{"gloval.sav", "NScrflog.dat", "NScrllog.dat"} {
+		data, _ := os.ReadFile(filepath.Join(dir, name))
+		os.WriteFile(filepath.Join(dir, "sav", name), data, 0o644)
+	}
+	if p := m.plan(t, "Old Harbour"); p.New != 9 || len(p.Files) != 6 {
+		t.Error(p.New, len(p.Files))
+	}
+	os.Remove(filepath.Join(dir, "sav", "gloval.sav"))
+	if p := m.plan(t, "Old Harbour"); p.New != 9 || len(p.Files) != 3 {
+		t.Error(p.New, len(p.Files))
+	}
+	// The same with the marks in the second folder only.
+	os.Rename(filepath.Join(dir, "gloval.sav"), filepath.Join(dir, "sav", "gloval.sav"))
+	if p := m.plan(t, "Old Harbour"); p.New != 9 || len(p.Files) != 3 {
+		t.Error(p.New, len(p.Files))
+	}
+}
+
+// A gallery that asks for numbers only needs no list of seen pictures.
+func TestNScripterGameWithNumbersOnly(t *testing.T) {
+	m := write(t)
+	dir := filepath.Join(m.dir, "Old Harbour")
+	for _, name := range []string{"nscript.dat", "NScrflog.dat", "NScrllog.dat"} {
+		os.Remove(filepath.Join(dir, name))
+	}
+	os.WriteFile(filepath.Join(dir, "0.txt"), []byte("*define\nglobalon\ngame\n*start\nend\n*a\nmov %201,1:mov %202,1:mov %203,1:return\n"+
+		"*page\nif %201=1 lsp 1,\"a\",0,0\nif %202=1 lsp 2,\"b\",0,0\nif %203=1 lsp 3,\"c\",0,0\n"), 0o644)
+	if p := m.plan(t, "Old Harbour"); p.Marks != 3 || p.New != 3 || len(p.Files) != 1 {
+		t.Error(p)
 	}
 }

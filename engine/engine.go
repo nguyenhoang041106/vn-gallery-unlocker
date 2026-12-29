@@ -88,7 +88,7 @@ func (s System) Open(path string) (*Game, error) {
 }
 
 func (s System) look(dir string) *Game {
-	for _, try := range []func(System, *Game) bool{renpy, isTyrano, unity, nscripter, kirikiri} {
+	for _, try := range []func(System, *Game) bool{renpy, isTyrano, unity, isNScripter, kirikiri} {
 		g := &Game{Folder: dir, Name: filepath.Base(dir)}
 		if try(s, g) {
 			return g
