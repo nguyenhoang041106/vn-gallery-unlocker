@@ -1,6 +1,7 @@
 // VN Gallery Unlocker recognises the engine of a visual novel, finds its
 // saves, backs them up and opens the gallery. Undo puts the saves back.
-// So far it can open the gallery of TyranoScript games.
+// So far it can open the gallery of TyranoScript, NScripter and
+// KiriKiri games.
 package main
 
 import (

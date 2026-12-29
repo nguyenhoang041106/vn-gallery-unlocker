@@ -333,6 +333,8 @@ func TestKiriKiriGamesInEveryForm(t *testing.T) {
 	for form, files := range map[string]map[string]string{
 		"a folder":            loose,
 		"inside the program":  {"nightbus.exe": exe + pack(all)},
+		"an old folder left":  {"nightbus.exe": exe + pack(all), "data/gallery.ks": old["gallery.ks"]},
+		"data comes first":    {"nightbus.exe": exe, "data.xp3": pack(data), "bgimage.xp3": pack(patch)},
 		"an archive for each": {"nightbus.exe": exe, "data.xp3": pack(map[string]string{"startup.tjs": ""}), "scenario.xp3": pack(scripts)},
 		"many patches":        {"nightbus.exe": exe, "DATA.XP3": pack(data), "patch.xp3": pack(old), "patch2.xp3": pack(old), "patch10.xp3": pack(patch)},
 		"other endings":       {"nightbus.exe": exe, "data.xp3": pack(all), "readme.xp3.txt": "text", "tool.exe": "MZ" + strings.Repeat("\x00", 500)},

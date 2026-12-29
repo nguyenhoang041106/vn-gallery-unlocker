@@ -126,7 +126,7 @@ func optionLines(text []byte) []string {
 	text, _, _ = bytes.Cut(text, []byte{0})
 	var out []string
 	for _, line := range strings.FieldsFunc(strings.TrimPrefix(string(text), "\ufeff"), func(r rune) bool { return r == '\r' || r == '\n' }) {
-		if line = strings.TrimSpace(line); line != "" && line[0] != ';' {
+		if line = strings.TrimSpace(line); line != "" {
 			out = append(out, line)
 		}
 	}

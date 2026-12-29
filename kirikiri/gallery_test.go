@@ -111,6 +111,15 @@ func TestMarksInLoops(t *testing.T) {
 *view
 [p][jump target=*draw]
 `,
+		"a jump past": `*top
+[eval exp="tf.i = 0"]
+*loop
+[jump target=*next cond="!sf.cg[tf.i]"]
+[button graphic="&'s' + tf.i" target=*top]
+*next
+[jump target=*loop cond="++tf.i < 30"]
+[s]
+`,
 		"script": `*top
 [iscript]
 tf.show = [];
@@ -160,6 +169,21 @@ func TestSettingsAreLeftAlone(t *testing.T) {
 			"set.ks": "*a\n[eval exp=\"sf.vol = 100\"]\n*b\n[eval exp=\"sf.vol = 60\"]\n*c\n[eval exp=\"sf.speed = f.x\"]\n*d\n[eval exp=\"sf.size=1\"]\n*e\n[eval exp=\"sf.size=2\"]\n"},
 		"a password": {"config.ks": "*top\n[if exp=sf.a][image storage=on layer=0][endif][if exp=sf.b][image storage=on layer=0][endif][if exp=sf.c][image storage=on layer=0][endif]\n[s]\n",
 			"word.ks": "*top\n[edit name=tf.word][link target=*ok]Go[endlink]\n[s]\n*ok\n[commit]\n[if exp=\"tf.word == 'rosebud'\"][eval exp=\"sf.a=1\"][eval exp=\"sf.b=1\"][eval exp=\"sf.c=1\"][endif]\n[s]\n"},
+		"two values": {"config.ks": "*top\n[if exp=sf.a][image storage=on layer=0][endif][if exp=sf.b][image storage=on layer=0][endif][if exp=sf.c][image storage=on layer=0][endif]\n[s]\n",
+			"set.ks": "*a\n[eval exp=\"sf.a=1\"]\n*b\n[eval exp=\"sf.b=1\"]\n*c\n[eval exp=\"sf.c=1\"]\n*d\n[eval exp=\"sf.a=2\"]\n*e\n[eval exp=\"sf.b=2\"]\n*f\n[eval exp=\"sf.c=2\"]\n"},
+		"a value from elsewhere": {"config.ks": "*top\n[if exp=sf.a][image storage=on layer=0][endif][if exp=sf.b][image storage=on layer=0][endif][if exp=sf.c][image storage=on layer=0][endif]\n[s]\n",
+			"set.ks": "*a\n[eval exp=\"sf.a=1\"]\n*b\n[eval exp=\"sf.b=1\"]\n*c\n[eval exp=\"sf.c=1\"]\n*d\n[eval exp=\"sf.a=f.x\"]\n*e\n[eval exp=\"sf.b=f.x\"]\n*f\n[eval exp=\"sf.c=f.x\"]\n"},
+		"a password checked further on": {"config.ks": "*top\n[if exp=sf.a][image storage=on layer=0][endif][if exp=sf.b][image storage=on layer=0][endif][if exp=sf.c][image storage=on layer=0][endif]\n[s]\n",
+			"word.ks": "*ok\n[commit]\n[jump target=*look]\n*look\n[if exp=\"tf.word == 'rosebud'\"][eval exp=\"sf.a=1\"][eval exp=\"sf.b=1\"][eval exp=\"sf.c=1\"][endif]\n[s]\n"},
+		"a password checked below": {"config.ks": "*top\n[if exp=sf.a][image storage=on layer=0][endif][if exp=sf.b][image storage=on layer=0][endif][if exp=sf.c][image storage=on layer=0][endif]\n[s]\n",
+			"word.ks": "*ok\n[commit]\n*look\n[if exp=\"tf.word == 'rosebud'\"][eval exp=\"sf.a=1\"][eval exp=\"sf.b=1\"][eval exp=\"sf.c=1\"][endif]\n[s]\n"},
+		"hints shown once": {"config.ks": "*top\n[if exp=!sf.a][image storage=on layer=0][eval exp=sf.a=1][endif][if exp=!sf.b][image storage=on layer=0][eval exp=sf.b=1][endif][if exp=!sf.c][image storage=on layer=0][eval exp=sf.c=1][endif]\n[s]\n"},
+		"marks that change nothing": {"config.ks": "*top\n[button graphic=1 cond=\"sf.a > 5\"][button graphic=1 cond=\"sf.b > 5\"][button graphic=1 cond=\"sf.c > 5\"]\n[s]\n",
+			"set.ks": "*a\n[eval exp=\"sf.a=1\"]\n*b\n[eval exp=\"sf.b=1\"]\n*c\n[eval exp=\"sf.c=1\"]\n"},
+		"one mark asked often": {"config.ks": "*top\n[button graphic=1 cond=sf.a][button graphic=\"&sf.a ? 1 : 2\"][button graphic=3 cond=\"sf.a == 1\"]\n[s]\n",
+			"set.ks": "*a\n[eval exp=\"sf.a=1\"]\n*b\n[eval exp=\"sf.b=1\"]\n*c\n[eval exp=\"sf.c=1\"]\n"},
+		"one mark with many ways out": {"config.ks": "*top\n[jump target=*x cond=sf.a][jump target=*y cond=sf.a][jump target=*z cond=sf.a]\n[s]\n*x\n[s]\n*y\n[s]\n*z\n[s]\n",
+			"set.ks": "*a\n[eval exp=\"sf.a=1\"]\n"},
 		"a story that remembers": {"config.ks": "*top\n[if exp=sf.a]She smiles.[r][endif][if exp=sf.b]He nods.[endif][if exp=sf.c]Again?[endif]\n[s]\n",
 			"set.ks": "*a\n[eval exp=\"sf.a=1\"]\n*b\n[eval exp=\"sf.b=1\"]\n*c\n[eval exp=\"sf.c=1\"]\n"},
 		"an ending that needs all": {"config.ks": "*top\n[jump target=*no cond=!sf.a][jump target=*no cond=!sf.b][jump target=*no cond=!sf.c]\n[image storage=true layer=0][s]\n*no\n[s]\n",
@@ -226,7 +250,8 @@ func TestTheCGModeAddOn(t *testing.T) {
 	g := scan(t, map[string]string{
 		"first.ks":        "[call storage=cg_mode_init.ks]\n" + first,
 		"cg_mode_init.ks": "[iscript]\nvar cg = %[];\ncg.line = 4;\ncg.cg_storage = [\n['ev01a', 'ev01b', 'gone'],\n'EV02',\n'ev03'\n];\nif (sf.cg_mode_init === void) {\nsf.cg_flag = %[];\nfor (var i = 0; i < cg.cg_storage.count; i++) sf.cg_flag[i] = false;\nsf.cg_mode_init = 1;\n}\n[endscript]\n[return]\n",
-		"story.ks":        "[s]\n", "gallery.ks": "*top\n[s]\n", "ev01a.png": "", "ev01b.png": "", "ev02.jpg": "", "ev03.tlg": "",
+		"story.ks":        "*a\n[eval exp=\"sf.cg_flag[0][0]=1\"]\n*b\n[eval exp=\"sf.cg_flag[1]=1\"]\n*c\n[eval exp=\"sf.cg_flag[2]=1\"]\n[s]\n",
+		"gallery.ks":      "*top\n[button graphic=1 cond=\"sf.cg_flag[0][0]\"][button graphic=2 cond=\"sf.cg_flag[1]\"][button graphic=3 cond=\"sf.cg_flag[2]\"]\n[s]\n", "ev01a.png": "", "ev01b.png": "", "ev02.jpg": "", "ev03.tlg": "",
 	})
 	g.check(t, "")
 	if got := show(g.Pictures); got != "cg_flag.0.0=1 cg_flag.0.1=1 cg_flag.1=1 cg_flag.2=1" || g.Missing != 1 {

@@ -4,7 +4,7 @@ A small program that unlocks the gallery (pictures, scenes, replays) of
 visual novels you own, on your own PC, by changing only the save data. It is
 the sister of the Ren'Py Gallery Unlocker and is for the other engines.
 
-**Version 0.3 unlocks TyranoScript and NScripter games.** For the other engines
+**Version 0.4 unlocks TyranoScript, NScripter and KiriKiri games.** For Unity
 it so far recognises the game, finds the saves, backs them up and puts them back
 exactly.
 
@@ -12,7 +12,7 @@ exactly.
 |---|---|---|---|
 | TyranoScript, TyranoBuilder | yes | yes | yes, see below |
 | NScripter, ONScripter | yes | yes | yes, see below |
-| KiriKiri 2 and Z | yes | yes | not yet |
+| KiriKiri 2 and Z, with KAG | yes | yes | yes, see below |
 | Unity | yes | yes, not the ones in the registry | to be looked at |
 | Ren'Py | yes | use the Ren'Py Gallery Unlocker | |
 
@@ -81,6 +81,33 @@ alone.
 - A gallery with fewer than three numbered marks looks like settings and is left
   alone.
 
+## KiriKiri games
+
+Most KiriKiri games are written with KAG, which has no standard gallery either:
+the maker writes one, and keeps what was seen as named marks in one shared save
+(`datasu.ksd`, or another name before `su.ksd`). The program reads the scripts
+in the game's archives, patches included, follows them without running the game,
+and looks which marks the gallery asks for. The same rules hold as for
+NScripter: a mark counts only if the story sets it to one single value, the page
+that asks for it does not set it, and the page shows something of its own for at
+least three such marks. The mark that shows the way to the gallery is set too.
+
+It also knows two ready-made galleries: the CGMode add-on, and the picture list
+(`cglist.csv`) of KAGEX.
+
+- Archives that are encrypted or marked as protected, and scripts that were
+  compiled, are not opened. The program says so and changes nothing. Many games
+  from a shop are like this.
+- A mark that is set right after something was typed in stays as it is.
+- Scenes that KAGEX counts as played stay closed; only its pictures open.
+- A gallery where every question stands in a part of its own, or with fewer than
+  three marks, is not recognised.
+- Marks with names that the game works out only while it is played are counted
+  and left out.
+- The mark that says "the story was finished" can open more than the gallery.
+- If the game keeps its marks in a list that it makes on its first start, start
+  the story or the gallery once before the unlock.
+
 ## What it promises
 
 - Nothing is changed without a backup that was read back and compared first.
@@ -93,13 +120,18 @@ alone.
 
 ## Not certain
 
-- It was tried on made-up games, on the real TyranoScript 6 with its own sample
-  game, on the real ONScripter with a small made-up game, and on the real program files of KiriKiri 2 and
-  KiriKiri Z, not on a shop-bought game. The Windows program was tried under Wine, not on a real Windows PC.
+- It was tried on made-up games and with real engines: TyranoScript 6 with its
+  own sample game, ONScripter and KiriKiri 2 with small made-up games. It was
+  not tried on a shop-bought game. The Windows program was tried under Wine, not
+  on a real Windows PC.
+- KiriKiri Z was only used to check how the game and its saves are found. It
+  runs the same KAG scripts and writes the same saves, but no game was unlocked
+  in it. The CGMode add-on was unlocked in the real KiriKiri 2; the KAGEX list
+  was only checked against the files of its template.
 - NScripter itself, the older Windows engine, was not at hand. ONScripter was
   written to read and write the same saves.
-- The way an NScripter gallery is recognised was built from the rules of the
-  script language, not from many real games. Look at the counts that `check`
+- The way an NScripter or KiriKiri gallery is recognised was built from the rules
+  of the script language, not from many real games. Look at the counts that `check`
   gives before the unlock.
 - TyranoBuilder is taken to write the same scripts as TyranoScript; no game made
   with it was at hand.

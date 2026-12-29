@@ -874,7 +874,7 @@ func (s *scanner) set() func(path string) string {
 // there is none yet.
 func (s *scanner) once(path string, b int) bool {
 	for _, q := range s.asked[b] {
-		if ps := paths(q.about); len(ps) == 1 && ps[0] == path && strings.Contains(q.about.text, "void") || strings.Contains(q.about.text, "typeof") {
+		if ps := paths(q.about); len(ps) == 1 && ps[0] == path && (strings.Contains(q.about.text, "void") || strings.Contains(q.about.text, "typeof")) {
 			return true
 		}
 	}
