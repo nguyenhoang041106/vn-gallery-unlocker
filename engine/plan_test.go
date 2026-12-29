@@ -6,8 +6,10 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"unicode/utf16"
 
 	"vngalleryunlocker/testgames"
+	"vngalleryunlocker/tyrano"
 )
 
 func (m made) plan(t *testing.T, title string) *Plan {
@@ -160,5 +162,23 @@ func TestEverySourceListsItsFiles(t *testing.T) {
 			t.Errorf("%s: %d files off", title, n)
 		}
 		src.Close()
+	}
+}
+
+func TestASaveWithBrokenLettersIsLeftAlone(t *testing.T) {
+	m := write(t)
+	g := m.open(t, "Tea House")
+	os.WriteFile(filepath.Join(g.Folder, "teahouse_sf.sav"), []byte("%7B%22a%22%3A%22\xff%22%7D"), 0o644)
+	if p, err := g.Plan(); !errors.Is(err, tyrano.ErrSave) {
+		t.Errorf("%v %v", p, err)
+	}
+}
+
+func TestWebTextKeepsEveryLetter(t *testing.T) {
+	for text, want := range map[string]int{"plain": 6, "caf\u00e9\u00ff": 6, "\u0100": 3, "ti\u1ebfng Vi\u1ec7t": 21} {
+		b := webBytes(utf16.Encode([]rune(text)))
+		if back := string(utf16.Decode(webText(b))); back != text || len(b) != want {
+			t.Errorf("%q became %q in %d bytes", text, back, len(b))
+		}
 	}
 }

@@ -1,15 +1,15 @@
 # VN Gallery Unlocker
 
-A small program that will unlock the gallery (pictures, scenes, replays) of
+A small program that unlocks the gallery (pictures, scenes, replays) of
 visual novels you own, on your own PC, by changing only the save data. It is
 the sister of the Ren'Py Gallery Unlocker and is for the other engines.
 
-**Version 0.1 unlocks nothing yet.** It recognises the engine, finds the
-saves, backs them up and puts them back exactly.
+**Version 0.2 unlocks TyranoScript games.** For the other engines it so far
+recognises the game, finds the saves, backs them up and puts them back exactly.
 
 | Engine | Recognised | Saves found | Unlock |
 |---|---|---|---|
-| TyranoScript, TyranoBuilder | yes | yes | not yet |
+| TyranoScript, TyranoBuilder | yes | yes | yes, see below |
 | NScripter, ONScripter | yes | yes | not yet |
 | KiriKiri 2 and Z | yes | yes | not yet |
 | Unity | yes | yes, not the ones in the registry | to be looked at |
@@ -18,14 +18,37 @@ saves, backs them up and puts them back exactly.
 ## Use
 
     VNGalleryUnlocker check  GAME
+    VNGalleryUnlocker unlock GAME
     VNGalleryUnlocker backup GAME
     VNGalleryUnlocker list   GAME
     VNGalleryUnlocker undo   GAME
 
-GAME is the folder of the game or the program in it. Dropping a game folder on
-the program is the same as `check`, which only looks and changes nothing.
+GAME is the folder of the game or the program in it. `check` only looks and
+changes nothing. Dropping a game folder on the program is a check too; then type
+`unlock`, or later `undo`, and press Enter.
+
+Start the game once and close it before the first unlock, so that it has a save.
 
 Backups are in `%APPDATA%\VNGalleryUnlocker\backups`.
+
+## Tyrano games
+
+The standard gallery of Tyrano opens a picture when its name is in the list
+`cg_view` of the shared save, and a scene when it is in `replay_view`. The
+program reads the gallery pages of the game, looks which of their pictures and
+scenes the game really holds, and adds only those to the two lists. Everything
+else in the save stays letter for letter.
+
+- Saves in files (`file`) and in the built-in browser (`webstorage`,
+  `webstorage_compress`) both work. For the browser it adds one small file to
+  the storage and changes none of the files that are there.
+- After you have played on, the browser has rewritten its storage, so the undo
+  asks for `-full`. That also takes back what you saved since; those newer saves
+  are kept as a backup.
+- A gallery the maker wrote in another way is not understood. The program then
+  says so and changes nothing.
+- Old games that keep saves in `.localstorage` files can be backed up but not
+  unlocked. Versions 2 and 3 of the engine had no standard gallery.
 
 ## What it promises
 
@@ -39,9 +62,11 @@ Backups are in `%APPDATA%\VNGalleryUnlocker\backups`.
 
 ## Not certain
 
-- It was tried on made-up games, on the real ONScripter, and on the real
-  program files of KiriKiri 2, KiriKiri Z and TyranoScript, not on a shop-bought
-  game. The Windows program was tried under Wine, not on a real Windows PC.
+- It was tried on made-up games, on the real TyranoScript 6 with its own sample
+  game, on the real ONScripter, and on the real program files of KiriKiri 2 and
+  KiriKiri Z, not on a shop-bought game. The Windows program was tried under Wine, not on a real Windows PC.
+- TyranoBuilder is taken to write the same scripts as TyranoScript; no game made
+  with it was at hand.
 - Where the browser part of a Tyrano game keeps its saves differs between
   versions. The program tries the known folders and lists where it looked.
 - A game can be changed by its maker so that it saves elsewhere.

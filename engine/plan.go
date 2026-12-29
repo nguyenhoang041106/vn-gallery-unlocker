@@ -8,6 +8,7 @@ import (
 	"slices"
 	"strings"
 	"unicode/utf16"
+	"unicode/utf8"
 
 	"vngalleryunlocker/leveldb"
 	"vngalleryunlocker/tyrano"
@@ -97,6 +98,9 @@ func (g *Game) planFile(p *Plan, marks []tyrano.Mark) error {
 	if err != nil {
 		return err
 	}
+	if !utf8.Valid(data) {
+		return tyrano.ErrSave
+	}
 	save, added, err := tyrano.Unlock(utf16.Encode([]rune(string(data))), "file", marks)
 	if err != nil {
 		return err
@@ -164,7 +168,7 @@ func (g *Game) planWeb(p *Plan, marks []tyrano.Mark) error {
 	return ErrNotPlayed
 }
 
-// storage reads the files of a browser storage. LOCK and LOG hold no data.
+// storage reads the files of a browser storage.
 func storage(dir string) (map[string][]byte, error) {
 	list, err := os.ReadDir(dir)
 	if err != nil {
@@ -172,7 +176,7 @@ func storage(dir string) (map[string][]byte, error) {
 	}
 	files := map[string][]byte{}
 	for _, e := range list {
-		if !e.Type().IsRegular() || e.Name() == "LOCK" || strings.HasPrefix(e.Name(), "LOG") {
+		if !e.Type().IsRegular() {
 			continue
 		}
 		if files[e.Name()], err = os.ReadFile(filepath.Join(dir, e.Name())); err != nil {
