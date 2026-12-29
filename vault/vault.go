@@ -384,3 +384,9 @@ func (v *Vault) Latest(folder string) (*Backup, error) {
 	}
 	return byHand, nil
 }
+
+// Count counts the files that a backup of a place would hold.
+func Count(p Place) (int, error) {
+	r, err := scan(p)
+	return len(contents([]Root{r})), err
+}
