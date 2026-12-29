@@ -140,8 +140,8 @@ func (s System) tooWide(g *Game, dir string) bool {
 		return true
 	}
 	home := s.home()
-	shared := []string{home, s.documents(), filepath.Join(home, "Desktop"), filepath.Join(home, "Downloads"), filepath.Join(home, "Saved Games"),
-		s.Env("APPDATA"), s.Env("LOCALAPPDATA"), s.localLow(), s.Env("ProgramData"), os.TempDir()}
+	shared := append(s.documents(), home, filepath.Join(home, "Desktop"), filepath.Join(home, "Downloads"), filepath.Join(home, "Saved Games"),
+		s.Env("APPDATA"), s.Env("LOCALAPPDATA"), s.localLow(), s.Env("ProgramData"), os.TempDir())
 	return slices.ContainsFunc(shared, func(d string) bool { return d != "" && within(dir, d) })
 }
 
@@ -152,7 +152,14 @@ func (s System) home() string {
 	return s.Env("HOME")
 }
 
-func (s System) documents() string { return filepath.Join(s.home(), "Documents") }
+// documents gives the Documents folder: Windows can keep it in OneDrive.
+func (s System) documents() []string {
+	out := []string{filepath.Join(s.home(), "Documents")}
+	if d := s.Env("OneDrive"); d != "" {
+		out = append(out, filepath.Join(d, "Documents"))
+	}
+	return out
+}
 
 func (s System) localLow() string { return filepath.Join(s.home(), "AppData", "LocalLow") }
 

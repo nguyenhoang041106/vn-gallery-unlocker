@@ -327,3 +327,13 @@ func TestLatestSkipsWhatIsUndone(t *testing.T) {
 		t.Error(err)
 	}
 }
+
+func TestUndoGoesForTheToolsOwnChangeFirst(t *testing.T) {
+	w := newWorld(t)
+	a := w.backup(t)
+	w.v.Apply(a.ID, map[string][]byte{filepath.Join(w.saves, "one.dat"): []byte("1")})
+	w.backup(t) // by hand, later
+	if got, err := w.v.Latest(w.game); err != nil || got.ID != a.ID {
+		t.Error(got, err)
+	}
+}

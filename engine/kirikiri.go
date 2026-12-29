@@ -62,10 +62,13 @@ func kirikiri(s System, g *Game) bool {
 				path = unquote(v)
 			}
 		}
-		if dir, ok := s.krPath(g, path); ok {
+		for _, documents := range s.documents() {
+			dir, ok := s.krPath(g, path, documents)
+			if !ok {
+				g.note("The game's save folder is written in a way this tool cannot read.")
+				break
+			}
 			s.saves(g, dir)
-		} else {
-			g.note("The game's save folder is written in a way this tool cannot read.")
 		}
 	}
 	return true
@@ -81,13 +84,13 @@ func hasXP3(data []byte) bool {
 }
 
 // krPath fills in the names KiriKiri puts in a save folder.
-func (s System) krPath(g *Game, path string) (string, bool) {
+func (s System) krPath(g *Game, path, documents string) (string, bool) {
 	saved := s.Env("USERPROFILE")
 	if saved != "" {
 		saved = filepath.Join(saved, "Saved Games")
 	}
 	for name, dir := range map[string]string{
-		"$(exepath)": g.Folder, "$(personalpath)": s.documents(), "$(appdatapath)": s.Env("APPDATA"),
+		"$(exepath)": g.Folder, "$(personalpath)": documents, "$(appdatapath)": s.Env("APPDATA"),
 		"$(vistapath)": s.Env("APPDATA"), "$(savedgamespath)": saved,
 	} {
 		if strings.Contains(path, name) && dir == "" {

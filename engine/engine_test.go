@@ -212,3 +212,54 @@ func TestAnyNumberedTextIsNotAScript(t *testing.T) {
 		t.Error(g.Engine)
 	}
 }
+
+func TestKiriKiri2OptionsInTheProgram(t *testing.T) {
+	m := write(t)
+	dir := filepath.Join(m.dir, "Night Bus")
+	os.MkdirAll(filepath.Join(m.p.Env("APPDATA"), "Maker", "Bus"), 0o755)
+	os.WriteFile(filepath.Join(dir, "nightbus.exe"), []byte(testgames.KiriKiri2("-debug=no\r\n-datapath=\"$(appdatapath)\\\\Maker\\\\Bus\"\r\n")), 0o644)
+	if g := m.open(t, "Night Bus"); len(g.Places) != 1 || g.Places[0].Path != filepath.Join(m.p.Env("APPDATA"), "Maker", "Bus") {
+		t.Error(g.Places, g.Looked)
+	}
+	if got := unquote(`"a\\b\"c"`); got != `a\b"c` {
+		t.Error(got)
+	}
+}
+
+func TestDocumentsInOneDrive(t *testing.T) {
+	m := write(t)
+	cloud := filepath.Join(m.p.Home, "OneDrive")
+	env := m.sys.Env
+	m.sys.Env = func(k string) string {
+		if k == "OneDrive" {
+			return cloud
+		}
+		return env(k)
+	}
+	os.MkdirAll(cloud, 0o755)
+	os.Rename(filepath.Join(m.p.Home, "Documents"), filepath.Join(cloud, "Documents"))
+	if g := m.open(t, "Glass Garden"); len(g.Places) != 1 || g.Places[0].Path != filepath.Join(cloud, "Documents", "GlassGarden") {
+		t.Error(g.Places, g.Looked)
+	}
+	os.WriteFile(filepath.Join(m.dir, "Glass Garden", "garden.cf"), []byte("-datapath=$(personalpath)"), 0o644)
+	if g := m.open(t, "Glass Garden"); len(g.Places) != 0 {
+		t.Error("took all documents: ", g.Places)
+	}
+}
+
+func TestNScripterSaveFolderInTheGame(t *testing.T) {
+	m := write(t)
+	dir := filepath.Join(m.dir, "Old Harbour")
+	os.WriteFile(filepath.Join(dir, "nscript.dat"), []byte(testgames.NScript("*define\r\nsavedir \"data\\slots\"\r\ngame\r\n*start\r\nsavedir \"no\"\r\n")), 0o644)
+	os.MkdirAll(filepath.Join(dir, "data", "slots"), 0o755)
+	os.MkdirAll(filepath.Join(dir, "no"), 0o755)
+	if g := m.open(t, "Old Harbour"); len(g.Places) != 2 || g.Places[1].Path != filepath.Join(dir, "data", "slots") {
+		t.Error(g.Places, g.Looked)
+	}
+}
+
+func TestSettingsOnTheVeryFirstLine(t *testing.T) {
+	if got := tyranoSettings("\ufeff;projectID = a;\n;b"); got["projectID"] != "a" {
+		t.Error(got)
+	}
+}
