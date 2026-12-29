@@ -6,7 +6,9 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 	"unicode/utf8"
 )
@@ -37,11 +39,10 @@ func isKiriKiri(s System, g *Game) bool {
 		if inside && g.Form == "" {
 			g.Form = name
 		}
-		list := krEmbedded(data)
-		if text, err := os.ReadFile(filepath.Join(g.Folder, strings.TrimSuffix(name, filepath.Ext(name))+".cf")); err == nil {
-			list = append(list, optionLines(text)...)
-		}
-		options = append(options, list)
+		// Of two that are the same the engine takes the first, and those in
+		// the file beside the program come before those in it.
+		text, _ := os.ReadFile(filepath.Join(g.Folder, strings.TrimSuffix(name, filepath.Ext(name))+".cf"))
+		options = append(options, append(optionLines(text), krEmbedded(data)...))
 	}
 	if !found {
 		return false
@@ -55,19 +56,18 @@ func isKiriKiri(s System, g *Game) bool {
 	if len(options) == 0 {
 		options = [][]string{nil}
 	}
-	folder := `$(exepath)\savedata`
+	folder := "" // named in the settings of KAG, which come after all others
 	if files, err := krOpen(g.Folder); err == nil {
-		if _, named := files.settings(); named != "" {
-			folder = named
-		}
+		_, folder = files.settings()
 		files.Close()
 	}
 	for _, list := range options {
-		path := folder
-		for _, line := range list {
-			if v, ok := strings.CutPrefix(line, "-datapath="); ok {
-				path = unquote(v)
-			}
+		path := `$(exepath)\savedata`
+		if at := slices.IndexFunc(list, func(line string) bool { return strings.HasPrefix(line, "datapath=") }); at >= 0 {
+			path = unquote(strings.TrimPrefix(list[at], "datapath="))
+		}
+		if folder != "" {
+			path = folder
 		}
 		for _, documents := range s.documents() {
 			dir, ok := s.krPath(g, path, documents)
@@ -121,18 +121,22 @@ func krEmbedded(exe []byte) []string {
 	return optionLines(textResource(exe, 139))
 }
 
+// optionLines are lines like name=value, with no dash before them.
 func optionLines(text []byte) []string {
 	text, _, _ = bytes.Cut(text, []byte{0})
 	var out []string
 	for _, line := range strings.FieldsFunc(strings.TrimPrefix(string(text), "\ufeff"), func(r rune) bool { return r == '\r' || r == '\n' }) {
-		if line = strings.TrimSpace(line); strings.HasPrefix(line, "-") {
+		if line = strings.TrimSpace(line); line != "" && line[0] != ';' {
 			out = append(out, line)
 		}
 	}
 	return out
 }
 
-// unquote takes the quotes and the doubled backslashes off a value.
+var krLetter = regexp.MustCompile(`^\\[xX][0-9a-fA-F]{1,4}`)
+
+// unquote reads a value in quotes. The settings program of the engine writes
+// letters that are not English as \x and a number.
 func unquote(v string) string {
 	if len(v) < 2 || v[0] != '"' && v[0] != '\'' || v[len(v)-1] != v[0] {
 		return v
@@ -140,6 +144,12 @@ func unquote(v string) string {
 	var b strings.Builder
 	v = v[1 : len(v)-1]
 	for i := 0; i < len(v); i++ {
+		if m := krLetter.FindString(v[i:]); m != "" {
+			n, _ := strconv.ParseUint(m[2:], 16, 16)
+			b.WriteRune(rune(n))
+			i += len(m) - 1
+			continue
+		}
 		if v[i] == '\\' && i+1 < len(v) {
 			i++
 		}

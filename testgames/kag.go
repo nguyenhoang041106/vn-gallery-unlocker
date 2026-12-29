@@ -177,5 +177,5 @@ func busFiles() files {
 }
 
 func gardenFiles() files {
-	return files{"garden.exe": KiriKiriZ("; options\r\n-datapath=\"$(personalpath)\\\\GlassGarden\"\r\n"), "data.xp3": Pack(GlassGarden(), XP3Options{Compress: true})}
+	return files{"garden.exe": KiriKiriZ("; options\r\ndatapath=\"$(personalpath)\\\\GlassGarden\"\r\n"), "data.xp3": Pack(GlassGarden(), XP3Options{Compress: true})}
 }

@@ -429,6 +429,9 @@ func TestWhereKAGKeepsItsSaves(t *testing.T) {
 		os.MkdirAll(folder, 0o755)
 		file := filepath.Join(folder, name+"su.ksd")
 		os.WriteFile(file, save, 0o644)
+		if name == "data" && !strings.HasSuffix(folder, "savedata") {
+			os.WriteFile(filepath.Join(dir, "nightbus.cf"), []byte("datapath=$(exepath)\\less"), 0o644)
+		}
 		os.WriteFile(filepath.Join(folder, "othersu.ksd"), []byte("another game's"), 0o644)
 		p, err := m.open(t, "Night Bus").Plan()
 		if err != nil || p.New != 3 || len(p.Files[file]) == 0 {

@@ -134,7 +134,7 @@ func TestSaveFolderIsNeverAWholeUserFolder(t *testing.T) {
 	exe := filepath.Join(m.dir, "Night Bus", "nightbus.exe")
 	for _, path := range []string{`$(personalpath)`, `$(appdatapath)`, `$(exepath)`, `$(exepath)\..`, `$(personalpath)\..\..`} {
 		os.WriteFile(exe+".cf", nil, 0o644)
-		os.WriteFile(filepath.Join(m.dir, "Night Bus", "nightbus.cf"), []byte("-datapath="+path+"\r\n"), 0o644)
+		os.WriteFile(filepath.Join(m.dir, "Night Bus", "nightbus.cf"), []byte("datapath="+path+"\r\n"), 0o644)
 		g := m.open(t, "Night Bus")
 		if len(g.Places) != 0 || !strings.Contains(strings.Join(g.Notes, " "), "too wide") {
 			t.Errorf("%s: %v %v", path, g.Places, g.Notes)
@@ -155,7 +155,7 @@ func TestKiriKiriOptionsInOrder(t *testing.T) {
 	m := write(t)
 	dir := filepath.Join(m.dir, "Glass Garden")
 	os.MkdirAll(filepath.Join(dir, "own"), 0o755)
-	os.WriteFile(filepath.Join(dir, "garden.cf"), []byte("; mine\n-datapath=$(exepath)\\own\n"), 0o644)
+	os.WriteFile(filepath.Join(dir, "garden.cf"), []byte("; mine\ndatapath=$(exepath)\\own\n"), 0o644)
 	if g := m.open(t, "Glass Garden"); len(g.Places) != 1 || g.Places[0].Path != filepath.Join(dir, "own") {
 		t.Error("the settings file does not win: ", g.Places)
 	}
@@ -198,7 +198,7 @@ func TestBrokenFilesAreNoTrouble(t *testing.T) {
 			t.Errorf("%s: %+v", name, g)
 		}
 	}
-	z := testgames.KiriKiriZ("-datapath=x")
+	z := testgames.KiriKiriZ("datapath=x")
 	for _, n := range []int{0x3e, 0x90, 0x1a0, 0x410, 0x450, 0x468, 0x601} {
 		os.WriteFile(filepath.Join(m.dir, "Glass Garden", "garden.exe"), []byte(z[:n]), 0o644)
 		m.open(t, "Glass Garden")
@@ -217,9 +217,18 @@ func TestKiriKiri2OptionsInTheProgram(t *testing.T) {
 	m := write(t)
 	dir := filepath.Join(m.dir, "Night Bus")
 	os.MkdirAll(filepath.Join(m.p.Env("APPDATA"), "Maker", "Bus"), 0o755)
-	os.WriteFile(filepath.Join(dir, "nightbus.exe"), []byte(testgames.KiriKiri2("-debug=no\r\n-datapath=\"$(appdatapath)\\\\Maker\\\\Bus\"\r\n")), 0o644)
+	os.WriteFile(filepath.Join(dir, "nightbus.exe"), []byte(testgames.KiriKiri2("debug=no\r\ndatapath=\"$(appdatapath)\\\\Maker\\\\Bus\"\r\n")), 0o644)
 	if g := m.open(t, "Night Bus"); len(g.Places) != 1 || g.Places[0].Path != filepath.Join(m.p.Env("APPDATA"), "Maker", "Bus") {
 		t.Error(g.Places, g.Looked)
+	}
+	// The engine puts the dash before a line itself, and takes the first of
+	// two; its settings program writes other letters as numbers.
+	os.WriteFile(filepath.Join(dir, "nightbus.cf"), []byte("-datapath=$(exepath)\\no\n;datapath=$(exepath)\\no\ndatapath=$(exepath)\\yes\ndatapath=$(exepath)\\no\n"), 0o644)
+	if g := m.open(t, "Night Bus"); len(g.Looked) != 1 || filepath.Base(g.Looked[0]) != "yes" {
+		t.Error(g.Looked)
+	}
+	if got := unquote(`"\x30D0\\x\x3b1!"`); got != `バ\xα!` {
+		t.Error(got)
 	}
 	if got := unquote(`"a\\b\"c"`); got != `a\b"c` {
 		t.Error(got)
@@ -241,7 +250,7 @@ func TestDocumentsInOneDrive(t *testing.T) {
 	if g := m.open(t, "Glass Garden"); len(g.Places) != 1 || g.Places[0].Path != filepath.Join(cloud, "Documents", "GlassGarden") {
 		t.Error(g.Places, g.Looked)
 	}
-	os.WriteFile(filepath.Join(m.dir, "Glass Garden", "garden.cf"), []byte("-datapath=$(personalpath)"), 0o644)
+	os.WriteFile(filepath.Join(m.dir, "Glass Garden", "garden.cf"), []byte("datapath=$(personalpath)"), 0o644)
 	if g := m.open(t, "Glass Garden"); len(g.Places) != 0 {
 		t.Error("took all documents: ", g.Places)
 	}
