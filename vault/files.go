@@ -21,11 +21,11 @@ type Place struct {
 	Match []string `json:",omitempty"`
 }
 
-func (p Place) fits(name string) bool {
-	if len(p.Match) == 0 {
-		return true
-	}
-	for _, m := range p.Match {
+func (p Place) fits(name string) bool { return len(p.Match) == 0 || Fits(p.Match, name) }
+
+// Fits reports whether a file name fits a pattern, in large or small letters.
+func Fits(match []string, name string) bool {
+	for _, m := range match {
 		if ok, _ := path.Match(strings.ToLower(m), strings.ToLower(name)); ok {
 			return true
 		}

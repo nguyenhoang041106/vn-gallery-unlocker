@@ -100,9 +100,9 @@ func TestApplyThenUndoGivesEveryByteAndDateBack(t *testing.T) {
 	before := tree(t, w.home)
 	b := w.backup(t)
 	err := w.v.Apply(b.ID, map[string][]byte{
-		filepath.Join(w.saves, "one.dat"):        []byte("unlocked"),
-		filepath.Join(w.saves, "new", "n.dat"):   []byte("made by the tool"),
-		filepath.Join(w.game, "gloval.sav"):      []byte("made by the tool"),
+		filepath.Join(w.saves, "one.dat"):       []byte("unlocked"),
+		filepath.Join(w.saves, "new", "n.dat"):  []byte("made by the tool"),
+		filepath.Join(w.game, "gloval.sav"):     []byte("made by the tool"),
 		filepath.Join(w.home, "later", "x.dat"): []byte("a folder that was not there"),
 	})
 	if err != nil {
