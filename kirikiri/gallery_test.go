@@ -194,6 +194,15 @@ func TestTheWayIntoTheGallery(t *testing.T) {
 	g.check(t, "a=1 b=1 bad=1 c=1 clear=1 d=1 good=1")
 }
 
+// The page makes itself ready first and asks in a later block.
+func TestTheWayIntoAGalleryThatCountsFirst(t *testing.T) {
+	scan(t, map[string]string{
+		"first.ks":   "*title\n[link storage=story.ks]Play[endlink][button graphic=extra storage=gallery.ks cond=sf.clear]\n[s]\n",
+		"story.ks":   "*a\n[eval exp=\"sf.seen[0]=1\"]\n*b\n[eval exp=\"sf.seen[1]=1\"]\n*c\n[eval exp=\"sf.seen[2]=1\"][eval exp=\"sf.clear=1\"]\n[s]\n",
+		"gallery.ks": "*page\n[cm][eval exp=\"tf.n=0\"]\n*next\n[button graphic=\"&'ev'+tf.n\" cond=\"sf.seen[tf.n]\"][eval exp=\"tf.n++\"][jump target=*next cond=\"tf.n<3\"]\n[s]\n",
+	}).check(t, "clear=1 seen.0=1 seen.1=1 seen.2=1")
+}
+
 func TestPassedLabels(t *testing.T) {
 	files := map[string]string{
 		"first.ks":   first,

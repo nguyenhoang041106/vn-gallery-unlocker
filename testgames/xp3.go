@@ -17,16 +17,17 @@ type XP3Options struct {
 	Scramble  bool // as a plug-in of the maker would
 }
 
+func squeeze(b []byte) []byte {
+	var out bytes.Buffer
+	z := zlib.NewWriter(&out)
+	z.Write(b)
+	z.Close()
+	return out.Bytes()
+}
+
 // Pack writes an archive of KiriKiri.
 func Pack(files map[string]string, o XP3Options) string {
 	le := binary.LittleEndian
-	squeeze := func(b []byte) []byte {
-		var out bytes.Buffer
-		z := zlib.NewWriter(&out)
-		z.Write(b)
-		z.Close()
-		return out.Bytes()
-	}
 	chunk := func(name string, data []byte) []byte {
 		return append(le.AppendUint64([]byte(name), uint64(len(data))), data...)
 	}

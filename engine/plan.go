@@ -27,20 +27,28 @@ var (
 type Plan struct {
 	Pictures int // in the gallery and in the game's files
 	Scenes   int
-	Marks    int // numbers that the story sets for its gallery
-	New      int // of these, how many are not open yet
-	Missing  int // left out because the game does not hold them
-	Unclear  int // left out because the game names them only while playing
+	Marks    int    // that the story sets for its gallery
+	Word     string // what to call them
+	New      int    // of these, how many are not open yet
+	Missing  int    // left out because the game does not hold them
+	Unclear  int    // left out because the game names them only while playing
 	Files    map[string][]byte
 }
 
 // String says it in words, with what was left out.
 func (p *Plan) String() string {
-	s := count(p.Pictures, "picture")
-	if p.Marks > 0 {
-		s += ", " + count(p.Scenes, "scene") + " and " + count(p.Marks, "numbered mark")
-	} else {
-		s += " and " + count(p.Scenes, "scene")
+	var parts []string
+	for _, part := range []struct {
+		n    int
+		word string
+	}{{p.Pictures, "picture"}, {p.Scenes, "scene"}, {p.Marks, p.Word}} {
+		if part.n > 0 {
+			parts = append(parts, count(part.n, part.word))
+		}
+	}
+	s := strings.Join(parts, ", ")
+	if i := strings.LastIndex(s, ", "); i >= 0 {
+		s = s[:i] + " and" + s[i+1:]
 	}
 	left := ""
 	if p.Missing == 1 {
@@ -68,6 +76,9 @@ func (g *Game) Plan() (*Plan, error) {
 	}
 	if g.Engine == "NScripter" {
 		return g.planNScripter()
+	}
+	if g.Engine == "KiriKiri" {
+		return g.planKiriKiri()
 	}
 	if g.Tyrano == nil {
 		return nil, ErrNotYet

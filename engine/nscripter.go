@@ -156,7 +156,7 @@ func (g *Game) planNScripter() (*Plan, error) {
 		}
 		return nil, ErrNoGallery
 	}
-	p := &Plan{Pictures: len(found.Files), Scenes: len(found.Labels), Marks: len(found.Flags), Missing: found.Missing, Unclear: found.Unclear, Files: map[string][]byte{}}
+	p := &Plan{Pictures: len(found.Files), Scenes: len(found.Labels), Marks: len(found.Flags), Word: "numbered mark", Missing: found.Missing, Unclear: found.Unclear, Files: map[string][]byte{}}
 	add := func(names []string) func([]byte) ([]byte, int, error) {
 		return func(log []byte) ([]byte, int, error) { return nscripter.AddNames(log, names) }
 	}

@@ -156,16 +156,21 @@ func changes(was, is map[string]string) int {
 }
 
 func TestUnlockThenUndoForEveryKindOfSave(t *testing.T) {
-	for title, fresh := range map[string]string{"Tea House": "3 still closed", "Rain Diary": "2 still closed", "Paper Moon": "3 still closed", "Old Harbour": "9 still closed"} {
-		found, files := "2 pictures and 1 scene", 1
-		if title == "Old Harbour" {
+	for title, fresh := range map[string]string{"Tea House": "3 still closed", "Rain Diary": "2 still closed", "Paper Moon": "3 still closed", "Old Harbour": "9 still closed", "Night Bus": "3 still closed", "Glass Garden": "2 still closed"} {
+		found, files, left := "2 pictures and 1 scene", 1, "1 entry"
+		switch title {
+		case "Old Harbour":
 			found, files = "4 pictures, 2 scenes and 4 numbered marks", 3
+		case "Night Bus":
+			found, left = "7 marks", ""
+		case "Glass Garden":
+			found = "3 pictures"
 		}
 		d := newDesk(t)
 		game := filepath.Join(d.games, title)
 		all := []string{d.games, filepath.Join(d.games, "..", "Player")}
 		was := tree(t, all...)
-		has(t, d.try(t, 0, "check", game), found, fresh, "1 entry", "Nothing was changed", "unlock")
+		has(t, d.try(t, 0, "check", game), found, fresh, left, "Nothing was changed", "unlock")
 		if n := changes(was, tree(t, all...)); n != 0 {
 			t.Fatalf("%s: a check changed %d files", title, n)
 		}
@@ -186,7 +191,7 @@ func TestNoUnlockWithoutAGoodReason(t *testing.T) {
 	d := newDesk(t)
 	tea := filepath.Join(d.games, "Tea House")
 	was := tree(t, d.games)
-	has(t, d.try(t, 1, "unlock", filepath.Join(d.games, "Night Bus")), "later version")
+	has(t, d.try(t, 1, "unlock", filepath.Join(d.games, "Star Ferry")), "later version")
 	d.running = func(string) ([]string, error) { return []string{"teahouse.exe"}, nil }
 	has(t, d.try(t, 1, "unlock", tea), "Close the game first")
 	d.running = func(string) ([]string, error) { return nil, nil }
@@ -209,7 +214,7 @@ func TestUnlockAndUndoByTypingInTheWindow(t *testing.T) {
 	d.in = strings.NewReader("")
 	d.try(t, 0, tea) // no input at all must end
 	d.in = strings.NewReader("\n")
-	if text := d.try(t, 0, filepath.Join(d.games, "Night Bus")); strings.Contains(text, "Type unlock") {
+	if text := d.try(t, 0, filepath.Join(d.games, "Star Ferry")); strings.Contains(text, "Type unlock") {
 		t.Error("offers an unlock it cannot do")
 	}
 }

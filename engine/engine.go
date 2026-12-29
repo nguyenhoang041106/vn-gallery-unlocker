@@ -88,7 +88,7 @@ func (s System) Open(path string) (*Game, error) {
 }
 
 func (s System) look(dir string) *Game {
-	for _, try := range []func(System, *Game) bool{renpy, isTyrano, unity, isNScripter, kirikiri} {
+	for _, try := range []func(System, *Game) bool{renpy, isTyrano, unity, isNScripter, isKiriKiri} {
 		g := &Game{Folder: dir, Name: filepath.Base(dir)}
 		if try(s, g) {
 			return g
@@ -190,7 +190,7 @@ func withEnding(dir, ending string) []string {
 	var out []string
 	list, _ := os.ReadDir(dir)
 	for _, d := range list {
-		if !d.IsDir() && strings.EqualFold(filepath.Ext(d.Name()), ending) {
+		if !d.IsDir() && strings.HasSuffix(strings.ToLower(d.Name()), ending) {
 			out = append(out, d.Name())
 		}
 	}

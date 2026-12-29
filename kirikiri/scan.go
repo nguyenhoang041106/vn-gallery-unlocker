@@ -781,16 +781,24 @@ func (s *scanner) result() *Gallery {
 			pages[b] = true
 		}
 	}
-	reach := func(b int) map[int]bool {
-		out := map[int]bool{}
-		for n := 0; n < 5; n++ {
-			maps.Copy(out, s.jumps[b])
+	// onward goes on from a block to those the story falls into.
+	onward := func(b int, do func(b int)) {
+		for range 5 {
+			do(b)
 			next := slices.Collect(maps.Keys(s.falls[b]))
 			if len(next) == 0 {
 				break
 			}
 			b = slices.Min(next)
 		}
+	}
+	reach := func(b int) map[int]bool {
+		out := map[int]bool{}
+		onward(b, func(b int) {
+			for to := range s.jumps[b] {
+				onward(to, func(b int) { out[b] = true })
+			}
+		})
 		return out
 	}
 	// More pages of the same file, and what hides the way to a page until

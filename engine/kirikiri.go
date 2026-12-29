@@ -16,7 +16,7 @@ const xp3 = "XP3\r\n \n\x1a\x8b\x67\x01"
 // krName is in the version details of every KiriKiri 2 and KiriKiri Z.
 var krName = wide("TVP(KIRIKIRI)")
 
-func kirikiri(s System, g *Game) bool {
+func isKiriKiri(s System, g *Game) bool {
 	for _, name := range withEnding(g.Folder, ".xp3") {
 		if start, _ := readStart(filepath.Join(g.Folder, name), len(xp3)); string(start) == xp3 && g.Form == "" {
 			g.Form = name
@@ -55,8 +55,15 @@ func kirikiri(s System, g *Game) bool {
 	if len(options) == 0 {
 		options = [][]string{nil}
 	}
+	folder := `$(exepath)\savedata`
+	if files, err := krOpen(g.Folder); err == nil {
+		if _, named := files.settings(); named != "" {
+			folder = named
+		}
+		files.Close()
+	}
 	for _, list := range options {
-		path := `$(exepath)\savedata`
+		path := folder
 		for _, line := range list {
 			if v, ok := strings.CutPrefix(line, "-datapath="); ok {
 				path = unquote(v)

@@ -2,12 +2,14 @@ package engine
 
 import (
 	"errors"
+	"maps"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
 	"unicode/utf16"
 
+	"vngalleryunlocker/kirikiri"
 	"vngalleryunlocker/nscripter"
 	"vngalleryunlocker/testgames"
 	"vngalleryunlocker/tyrano"
@@ -131,7 +133,7 @@ func TestSaysWhenAGalleryIsNotUnderstood(t *testing.T) {
 
 func TestOtherEnginesHaveNoPlanYet(t *testing.T) {
 	m := write(t)
-	if _, err := m.open(t, "Night Bus").Plan(); !errors.Is(err, ErrNotYet) {
+	if _, err := m.open(t, "Star Ferry").Plan(); !errors.Is(err, ErrNotYet) {
 		t.Error(err)
 	}
 }
@@ -280,5 +282,173 @@ func TestNScripterGameWithNumbersOnly(t *testing.T) {
 		"*page\nif %201=1 lsp 1,\"a\",0,0\nif %202=1 lsp 2,\"b\",0,0\nif %203=1 lsp 3,\"c\",0,0\n"), 0o644)
 	if p := m.plan(t, "Old Harbour"); p.Marks != 3 || p.New != 3 || len(p.Files) != 1 {
 		t.Error(p)
+	}
+}
+
+func TestPlansTheUnlockOfAKiriKiriGame(t *testing.T) {
+	m := write(t)
+	p := m.plan(t, "Night Bus")
+	if p.Marks != 7 || p.New != 3 || p.Missing != 0 || p.Unclear != 0 || len(p.Files) != 1 || p.String() != "7 marks" {
+		t.Errorf("%+v", p)
+	}
+	do(t, p)
+	want := testgames.KAGSave(false, "(const) %[",
+		` "trail_story_over" => 1,`, ` "seen" => (const) [`, "  1,", "  1,", "  1,", "  1", " ],", ` "speed" => 1,`,
+		` "trail_story_hill" => 1,`, ` "trail_story_start" => 1,`, ` "trail_first_title" => 2,`,
+		` "endings" => (const) %[`, `  "hill" => 1,`, `  "sea" => 1`, " ],", ` "finished" => 1`, "]")
+	if got, _ := os.ReadFile(filepath.Join(m.dir, "Night Bus", "savedata", "datasu.ksd")); string(got) != want {
+		t.Errorf("%q", got)
+	}
+	p = m.plan(t, "Glass Garden")
+	if p.Pictures != 3 || p.New != 2 || p.Missing != 1 || len(p.Files) != 1 || p.String() != "3 pictures, 1 entry that the game does not hold left out" {
+		t.Errorf("%+v %v", p, p)
+	}
+	do(t, p)
+	for _, title := range []string{"Night Bus", "Glass Garden"} {
+		if p = m.plan(t, title); p.New != 0 || len(p.Files) != 0 {
+			t.Errorf("%s: after the unlock still %d new", title, p.New)
+		}
+	}
+}
+
+// The same game in every way that such games are given out.
+func TestKiriKiriGamesInEveryForm(t *testing.T) {
+	data, patch := testgames.NightBus()
+	all := maps.Clone(data)
+	all["scenario/gallery.ks"] = patch["gallery.ks"]
+	scripts := map[string]string{"gallery.ks": patch["gallery.ks"]}
+	for name, text := range data {
+		if strings.HasPrefix(name, "scenario/") && name != "scenario/gallery.ks" {
+			scripts[name] = text
+		}
+	}
+	pack := func(list map[string]string) string { return testgames.Pack(list, testgames.XP3Options{Compress: true}) }
+	exe := testgames.KiriKiri2("")
+	loose := map[string]string{"nightbus.exe": exe}
+	for name, text := range data {
+		loose["data/"+name] = text
+	}
+	loose["data/scenario/gallery.ks"] = patch["gallery.ks"]
+	old := map[string]string{"gallery.ks": "*page\n[s]\n"}
+	for form, files := range map[string]map[string]string{
+		"a folder":            loose,
+		"inside the program":  {"nightbus.exe": exe + pack(all)},
+		"an archive for each": {"nightbus.exe": exe, "data.xp3": pack(map[string]string{"startup.tjs": ""}), "scenario.xp3": pack(scripts)},
+		"many patches":        {"nightbus.exe": exe, "DATA.XP3": pack(data), "patch.xp3": pack(old), "patch2.xp3": pack(old), "patch10.xp3": pack(patch)},
+		"other endings":       {"nightbus.exe": exe, "data.xp3": pack(all), "readme.xp3.txt": "text", "tool.exe": "MZ" + strings.Repeat("\x00", 500)},
+	} {
+		m := write(t)
+		dir := filepath.Join(m.dir, "Night Bus")
+		for _, name := range []string{"nightbus.exe", "data.xp3", "patch.xp3"} {
+			if err := os.Remove(filepath.Join(dir, name)); err != nil {
+				t.Fatal(err)
+			}
+		}
+		for name, text := range files {
+			file := filepath.Join(dir, filepath.FromSlash(name))
+			os.MkdirAll(filepath.Dir(file), 0o755)
+			if err := os.WriteFile(file, []byte(text), 0o644); err != nil {
+				t.Fatal(err)
+			}
+		}
+		if p, err := m.open(t, "Night Bus").Plan(); err != nil || p.Marks != 7 || p.New != 3 {
+			t.Errorf("%s: %v %v", form, p, err)
+		}
+	}
+}
+
+func TestKiriKiriGamesWithoutAPlan(t *testing.T) {
+	m := write(t)
+	dir := filepath.Join(m.dir, "Night Bus")
+	data, patch := testgames.NightBus()
+	put := func(name, text string) {
+		if err := os.WriteFile(filepath.Join(dir, name), []byte(text), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	want := func(target error) {
+		t.Helper()
+		if p, err := m.open(t, "Night Bus").Plan(); !errors.Is(err, target) {
+			t.Error(p, err, "want", target)
+		}
+	}
+	saved := filepath.Join("savedata", "datasu.ksd")
+	put(saved, "%[]")
+	want(kirikiri.ErrSave)
+	put(saved, testgames.KAGSave(false, "(const) %[", ` "seen" => (const) [`, " ]", "]"))
+	want(kirikiri.ErrNotSetUp)
+	os.Remove(filepath.Join(dir, saved))
+	want(ErrNotPlayed)
+	os.RemoveAll(filepath.Join(dir, "savedata"))
+	want(ErrNotPlayed)
+	os.Remove(filepath.Join(dir, "patch.xp3"))
+	want(ErrNoGallery)
+	for _, o := range []testgames.XP3Options{{Protected: true}, {Scramble: true}, {Scramble: true, Compress: true}} {
+		put("data.xp3", testgames.Pack(data, o))
+		want(ErrLocked)
+	}
+	put("data.xp3", testgames.Pack(map[string]string{"first.ks": "\xfe\xfe\x01\xff\xfea\x00"}, testgames.XP3Options{}))
+	want(ErrLocked)
+	put("data.xp3", testgames.Pack(patch, testgames.XP3Options{})[:300])
+	want(kirikiri.ErrArchive)
+	put("data.xp3", testgames.Pack(map[string]string{"first.ks": "*top\n[button graphic=1 cond=\"sf[System.getArgument('-x') + 'a']\"]\n[s]\n"}, testgames.XP3Options{}))
+	want(ErrCustom)
+}
+
+// The settings of a game can name another folder and other files.
+func TestWhereKAGKeepsItsSaves(t *testing.T) {
+	data, patch := testgames.NightBus()
+	for line, folder := range map[string]string{
+		`;saveDataLocation = "slots"; // text`:                          "GAME/slots",
+		`;saveDataLocation = System.exePath + "slots";`:                 "GAME/slots",
+		"saveDataLocation=System.personalPath+'Bus';":                   "HOME/Documents/Bus",
+		`;saveDataLocation = System.appDataPath + "Maker\\Bus";`:        "HOME/AppData/Roaming/Maker/Bus",
+		`// ;saveDataLocation = "slots";`:                               "GAME/savedata",
+		`;saveDataLocation = "..\\..";`:                                 "GAME/savedata",
+		";dataName = \"bus\";\n// ;saveDataLocation = \"\";\n;x = 1;\n": "GAME/savedata",
+	} {
+		m := write(t)
+		dir := filepath.Join(m.dir, "Night Bus")
+		all := map[string]string{"gallery.ks": patch["gallery.ks"]}
+		for name, text := range data {
+			all[name] = text
+		}
+		delete(all, "scenario/gallery.ks")
+		name := "data"
+		if strings.Contains(line, "dataName") {
+			name = "bus"
+			all["system/Config.tjs"] = ""
+		}
+		all["system/Config.tjs"] += "\r\n" + line + "\r\n"
+		os.Remove(filepath.Join(dir, "patch.xp3"))
+		os.WriteFile(filepath.Join(dir, "data.xp3"), []byte(testgames.Pack(all, testgames.XP3Options{})), 0o644)
+		folder = filepath.FromSlash(strings.NewReplacer("GAME", dir, "HOME", m.p.Home).Replace(folder))
+		old := filepath.Join(dir, "savedata", "datasu.ksd")
+		save, _ := os.ReadFile(old)
+		os.Remove(old)
+		os.MkdirAll(folder, 0o755)
+		file := filepath.Join(folder, name+"su.ksd")
+		os.WriteFile(file, save, 0o644)
+		os.WriteFile(filepath.Join(folder, "othersu.ksd"), []byte("another game's"), 0o644)
+		p, err := m.open(t, "Night Bus").Plan()
+		if err != nil || p.New != 3 || len(p.Files[file]) == 0 {
+			t.Errorf("%s: %v %v", line, p, err)
+		}
+	}
+}
+
+// With no settings to read, the only shared save that is there is the one.
+func TestTheOnlySharedSave(t *testing.T) {
+	m := write(t)
+	dir := filepath.Join(m.dir, "Night Bus", "savedata")
+	if err := os.Rename(filepath.Join(dir, "datasu.ksd"), filepath.Join(dir, "BUSSU.KSD")); err != nil {
+		t.Fatal(err)
+	}
+	if p := m.plan(t, "Night Bus"); p.New != 3 {
+		t.Error(p)
+	}
+	os.WriteFile(filepath.Join(dir, "othersu.ksd"), nil, 0o644)
+	if p, err := m.open(t, "Night Bus").Plan(); !errors.Is(err, ErrNotPlayed) {
+		t.Error(p, err)
 	}
 }
