@@ -36,11 +36,11 @@ func parse(text string) []*tag {
 		}
 		out = append(out, t)
 	}
-	for _, line := range strings.Split(strings.TrimPrefix(text, "\ufeff"), "\n") {
-		line = strings.TrimSpace(line)
+	for line := range strings.SplitSeq(strings.TrimPrefix(text, "\ufeff"), "\n") {
 		if len(out) > most {
 			break
 		}
+		line = strings.TrimSpace(line)
 		if strings.Contains(line, "endscript") {
 			code = false
 		}
@@ -65,7 +65,7 @@ func parse(text string) []*tag {
 				}
 			}
 			depth, quoted, skip := 0, byte(0), false
-			for i := 0; i < len(line); i++ {
+			for i := 0; i < len(line) && len(out) <= most; i++ {
 				c := line[i]
 				switch {
 				case code:

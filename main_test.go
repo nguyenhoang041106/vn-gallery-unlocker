@@ -2,6 +2,7 @@ package main
 
 import (
 	"errors"
+	"maps"
 	"os"
 	"path/filepath"
 	"strings"
@@ -206,5 +207,28 @@ func TestNoUnlockWithoutAGoodReason(t *testing.T) {
 	d.try(t, 1, "unlock", tea)
 	if n := changes(was, tree(t, d.games)); n != 0 {
 		t.Errorf("%d files changed", n)
+	}
+}
+
+func TestAGameStartedMeanwhile(t *testing.T) {
+	d := newDesk(t)
+	tea := filepath.Join(d.games, "Tea House")
+	looks := 0
+	d.running = func(string) ([]string, error) {
+		if looks++; looks == 2 {
+			return []string{"teahouse.exe"}, nil
+		}
+		return nil, nil
+	}
+	was := tree(t, d.games)
+	has(t, d.try(t, 1, "unlock", tea), "Close the game first")
+	if !maps.Equal(tree(t, d.games), was) {
+		t.Error("changed while the game was open")
+	}
+	d.try(t, 0, "unlock", tea)
+	was, looks = tree(t, d.games), 0
+	has(t, d.try(t, 1, "undo", tea), "Close the game first")
+	if !maps.Equal(tree(t, d.games), was) {
+		t.Error("undone while the game was open")
 	}
 }

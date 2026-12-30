@@ -204,6 +204,9 @@ func (one) List() ([]string, error)       { return []string{"data/scenario/a.ks"
 func (o one) Read(string) ([]byte, error) { return []byte(o), nil }
 
 func TestAScriptWithNoEnd(t *testing.T) {
+	if n := len(parse(strings.Repeat("[a]", 2*most))); n > most+3 {
+		t.Error(n, "tags")
+	}
 	if _, err := Scan(one(strings.Repeat("[a]", most+1))); !errors.Is(err, ErrLarge) {
 		t.Error(err)
 	}

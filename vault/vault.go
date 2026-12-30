@@ -373,7 +373,7 @@ func (v *Vault) State(b *Backup) (same, since bool, err error) {
 	}
 	is, was := contents(now), contents(b.Roots)
 	same = maps.Equal(is, was)
-	return same, !same && changed(is, was, b.After), nil
+	return same, changed(is, was, b.After), nil
 }
 
 // changed reports whether any file is neither as in the backup nor as this
