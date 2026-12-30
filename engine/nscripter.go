@@ -9,6 +9,7 @@ import (
 	"regexp"
 	"strings"
 
+	"vngalleryunlocker/names"
 	"vngalleryunlocker/nscripter"
 )
 
@@ -150,15 +151,21 @@ func (g *Game) planNScripter() (*Plan, error) {
 		return nil, err
 	}
 	found := nscripter.Scan(script, files)
-	if len(found.Files)+len(found.Labels)+len(found.Flags) == 0 {
+	p := &Plan{Word: "numbered mark", Missing: found.Missing, Unclear: found.Unclear, Files: map[string][]byte{}}
+	found.Files = keep(p, found.Files, names.Paid, itself)
+	found.Labels = keep(p, found.Labels, names.Paid, itself)
+	p.Pictures, p.Scenes, p.Marks = len(found.Files), len(found.Labels), len(found.Flags)
+	if p.Pictures+p.Scenes+p.Marks == 0 {
+		if p.Aside > 0 {
+			return nil, ErrAside
+		}
 		if found.Unclear > 0 {
 			return nil, ErrCustom
 		}
 		return nil, ErrNoGallery
 	}
-	p := &Plan{Pictures: len(found.Files), Scenes: len(found.Labels), Marks: len(found.Flags), Word: "numbered mark", Missing: found.Missing, Unclear: found.Unclear, Files: map[string][]byte{}}
-	add := func(names []string) func([]byte) ([]byte, int, error) {
-		return func(log []byte) ([]byte, int, error) { return nscripter.AddNames(log, names) }
+	add := func(list []string) func([]byte) ([]byte, int, error) {
+		return func(log []byte) ([]byte, int, error) { return nscripter.AddNames(log, list) }
 	}
 	parts := []struct {
 		need  int

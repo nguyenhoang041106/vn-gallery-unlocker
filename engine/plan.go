@@ -11,12 +11,14 @@ import (
 	"unicode/utf8"
 
 	"vngalleryunlocker/leveldb"
+	"vngalleryunlocker/names"
 	"vngalleryunlocker/tyrano"
 )
 
 var (
 	ErrLocked     = errors.New("the game's scripts were locked by its maker, and this tool does not open locked scripts")
-	ErrNotYet     = errors.New("unlocking games of this engine comes in a later version")
+	ErrRenPy      = errors.New("this is a Ren'Py game: use the Ren'Py Gallery Unlocker for it")
+	ErrAside      = errors.New("every entry that was found has a name that looks like something paid, a code or an age check, so all were left alone")
 	ErrNotPlayed  = errors.New("the game has not saved anything the gallery uses yet: start it once, close it and try again")
 	ErrOldStorage = errors.New("this game keeps its saves in the old browser storage, which this tool can back up but not change")
 	ErrCustom     = errors.New("this game has a gallery of its own that this tool does not understand, so it changes nothing")
@@ -32,6 +34,8 @@ type Plan struct {
 	New      int    // of these, how many are not open yet
 	Missing  int    // left out because the game does not hold them
 	Unclear  int    // left out because the game names them only while playing
+	Aside    int    // left out because of a name that looks like something paid
+	Other    int    // closed items that are not called pictures
 	Files    map[string][]byte
 }
 
@@ -59,6 +63,14 @@ func (p *Plan) String() string {
 	if p.Unclear > 0 {
 		left += ", " + count(p.Unclear, "script line") + " not understood"
 	}
+	if p.Aside == 1 {
+		left += ", 1 more left alone because of its name (it looks like something paid, a code or an age check)"
+	} else if p.Aside > 1 {
+		left += fmt.Sprintf(", %d more left alone because of their names (they look like something paid, a code or an age check)", p.Aside)
+	}
+	if p.Other > 0 {
+		left += ", " + count(p.Other, "closed item") + " not called pictures left alone"
+	}
 	return s + left
 }
 
@@ -68,6 +80,15 @@ func count(n int, word string) string {
 	}
 	return fmt.Sprintf("%d %ss", n, word)
 }
+
+// keep drops what has a name that this tool leaves alone, and counts it.
+func keep[T any](p *Plan, list []T, look func(string) bool, words func(T) string) []T {
+	kept := slices.DeleteFunc(slices.Clone(list), func(v T) bool { return look(words(v)) })
+	p.Aside += len(list) - len(kept)
+	return kept
+}
+
+func itself(s string) string { return s }
 
 // Plan works out how to open a game's gallery.
 func (g *Game) Plan() (*Plan, error) {
@@ -80,8 +101,11 @@ func (g *Game) Plan() (*Plan, error) {
 	if g.Engine == "KiriKiri" {
 		return g.planKiriKiri()
 	}
+	if g.Engine == "Unity" {
+		return g.planUnity()
+	}
 	if g.Tyrano == nil {
-		return nil, ErrNotYet
+		return nil, ErrRenPy
 	}
 	src, _ := tyranoSource(g.Folder)
 	if src == nil {
@@ -92,14 +116,20 @@ func (g *Game) Plan() (*Plan, error) {
 	if err != nil {
 		return nil, fmt.Errorf("the game's scripts could not be read: %w", err)
 	}
-	marks := slices.Concat(found.Pictures, found.Scenes)
+	p := &Plan{Missing: found.Missing, Unclear: found.Unclear, Files: map[string][]byte{}}
+	named := func(m tyrano.Mark) string { return m.Name }
+	pictures, scenes := keep(p, found.Pictures, names.Paid, named), keep(p, found.Scenes, names.Paid, named)
+	p.Pictures, p.Scenes = len(pictures), len(scenes)
+	marks := slices.Concat(pictures, scenes)
 	if len(marks) == 0 {
+		if p.Aside > 0 {
+			return nil, ErrAside
+		}
 		if found.Custom || found.Unclear > 0 {
 			return nil, ErrCustom
 		}
 		return nil, ErrNoGallery
 	}
-	p := &Plan{Pictures: len(found.Pictures), Scenes: len(found.Scenes), Missing: found.Missing, Unclear: found.Unclear, Files: map[string][]byte{}}
 	fill := g.planWeb
 	if g.Tyrano.Save == "file" {
 		fill = g.planFile

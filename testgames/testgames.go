@@ -483,6 +483,8 @@ func Games() []Game {
 		{"Night Bus", "KiriKiri", true, both(busFiles(), here, files{"datasc.ksd": KAGSave(false, "(const) %[", "]"), "datasu.ksd": KAGSave(false, busSave...), "data0.bmp": "BM"}.under("savedata"))},
 		{"Glass Garden", "KiriKiri", true, both(gardenFiles(), at("USERPROFILE", "Documents/GlassGarden"), files{"gardensu.ksd": KAGSave(true, "(const) %[", ` "cg_EV_ROSE" => 1,`, ` "name" => "\\x30d0\\x30e9"`, "]")})},
 		{"Star Ferry", "Unity", true, both(files{"Star Ferry.exe": "MZ", "UnityPlayer.dll": "MZ", "Star Ferry_Data/app.info": "Made Up Studio\nStar Ferry", "Star Ferry_Data/globalgamemanagers": "\x00"}, at("USERPROFILE", "AppData/LocalLow/Made Up Studio/Star Ferry"), files{"save.json": "{}"})},
+		{"Last Tram", "Unity", true, both(files{"Last Tram.exe": "MZ", "UnityPlayer.dll": "MZ", "Last Tram_Data/app.info": "Made Up Studio\nLast Tram", "Last Tram_Data/globalgamemanagers": "\x00", "Last Tram_Data/Managed/Elringus.Naninovel.Runtime.dll": "MZ"}, at("USERPROFILE", "AppData/LocalLow/Made Up Studio/Last Tram"),
+			files{"Saves/GlobalSave.nson": Tram("CG/Stop_1"), "Saves/GameSave001.nson": NaniPack("{}"), "Saves/Settings.json": "{}"})},
 		{"Sealed Box", "NScripter", false, both(files{"box.exe": "MZ", "nscript.___": "\x01\x02"}, nil, nil)},
 		{"Harbour Day", "Ren'Py", false, both(files{"harbour.exe": "MZ", "renpy/__init__.py": "", "game/script.rpyc": ""}, nil, nil)},
 		{"Mystery Disc", "", false, both(files{"game.exe": "MZ", "data.bin": "?"}, nil, nil)},

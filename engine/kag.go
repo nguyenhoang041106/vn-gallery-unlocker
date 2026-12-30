@@ -13,6 +13,7 @@ import (
 	"strings"
 
 	"vngalleryunlocker/kirikiri"
+	"vngalleryunlocker/names"
 )
 
 // krFiles are the files of a game as the engine finds them: by name only,
@@ -158,14 +159,20 @@ func (g *Game) planKiriKiri() (*Plan, error) {
 	if err != nil {
 		return nil, krError(err)
 	}
-	marks := slices.Concat(found.Pictures, found.Marks)
+	p := &Plan{Word: "mark", Missing: found.Missing, Unclear: found.Unclear, Files: map[string][]byte{}}
+	named := func(m kirikiri.Mark) string { return strings.Join(m.Path, " ") }
+	pictures, story := keep(p, found.Pictures, names.Paid, named), keep(p, found.Marks, names.Mark, named)
+	p.Pictures, p.Marks = len(pictures), len(story)
+	marks := slices.Concat(pictures, story)
 	if len(marks) == 0 {
+		if p.Aside > 0 {
+			return nil, ErrAside
+		}
 		if found.Unclear > 0 {
 			return nil, ErrCustom
 		}
 		return nil, ErrNoGallery
 	}
-	p := &Plan{Pictures: len(found.Pictures), Marks: len(found.Marks), Word: "mark", Missing: found.Missing, Unclear: found.Unclear, Files: map[string][]byte{}}
 	name, _ := files.settings()
 	played := false
 	for _, place := range g.Places {

@@ -56,7 +56,7 @@ func TestCheckTellsAndChangesNothing(t *testing.T) {
 	has(t, d.try(t, 0, "check", filepath.Join(d.games, "Old Harbour")), "NScripter", "Old Harbour", "5 save files", "4 pictures", "9 still closed", "Nothing was changed")
 	has(t, d.try(t, 0, "check", filepath.Join(d.games, "Sealed Box")), "locked by its maker")
 	has(t, d.try(t, 1, "check", filepath.Join(d.games, "Mystery Disc")), "does not look like")
-	has(t, d.try(t, 1, "check", d.games), "10 games", "Night Bus")
+	has(t, d.try(t, 1, "check", d.games), "11 games", "Night Bus")
 	os.RemoveAll(filepath.Join(d.games, "Night Bus", "savedata"))
 	has(t, d.try(t, 0, "check", filepath.Join(d.games, "Night Bus")), "No saves yet", "savedata", "Start the game once")
 	if _, err := os.Stat(d.vault.Dir); err == nil {
@@ -156,7 +156,7 @@ func changes(was, is map[string]string) int {
 }
 
 func TestUnlockThenUndoForEveryKindOfSave(t *testing.T) {
-	for title, fresh := range map[string]string{"Tea House": "3 still closed", "Rain Diary": "2 still closed", "Paper Moon": "3 still closed", "Old Harbour": "9 still closed", "Night Bus": "3 still closed", "Glass Garden": "2 still closed"} {
+	for title, fresh := range map[string]string{"Tea House": "3 still closed", "Rain Diary": "2 still closed", "Paper Moon": "3 still closed", "Old Harbour": "9 still closed", "Night Bus": "3 still closed", "Glass Garden": "2 still closed", "Last Tram": "3 still closed"} {
 		found, files, left := "2 pictures and 1 scene", 1, "1 entry"
 		switch title {
 		case "Old Harbour":
@@ -165,6 +165,8 @@ func TestUnlockThenUndoForEveryKindOfSave(t *testing.T) {
 			found, left = "7 marks", ""
 		case "Glass Garden":
 			found = "3 pictures"
+		case "Last Tram":
+			found, left = "4 pictures", "2 closed items"
 		}
 		d := newDesk(t)
 		game := filepath.Join(d.games, title)
@@ -191,7 +193,7 @@ func TestNoUnlockWithoutAGoodReason(t *testing.T) {
 	d := newDesk(t)
 	tea := filepath.Join(d.games, "Tea House")
 	was := tree(t, d.games)
-	has(t, d.try(t, 1, "unlock", filepath.Join(d.games, "Star Ferry")), "later version")
+	has(t, d.try(t, 1, "unlock", filepath.Join(d.games, "Star Ferry")), "gallery of its own")
 	d.running = func(string) ([]string, error) { return []string{"teahouse.exe"}, nil }
 	has(t, d.try(t, 1, "unlock", tea), "Close the game first")
 	d.running = func(string) ([]string, error) { return nil, nil }

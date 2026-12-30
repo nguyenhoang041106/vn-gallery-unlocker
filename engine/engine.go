@@ -35,6 +35,7 @@ type Game struct {
 	Notes     []string
 
 	Tyrano *Tyrano
+	data   string // the folder of a Unity game that holds its files
 }
 
 func (g *Game) note(format string, a ...any) { g.Notes = append(g.Notes, fmt.Sprintf(format, a...)) }

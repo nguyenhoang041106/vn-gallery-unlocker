@@ -10,6 +10,7 @@ import (
 	"unicode/utf16"
 
 	"vngalleryunlocker/kirikiri"
+	"vngalleryunlocker/naninovel"
 	"vngalleryunlocker/nscripter"
 	"vngalleryunlocker/testgames"
 	"vngalleryunlocker/tyrano"
@@ -131,10 +132,126 @@ func TestSaysWhenAGalleryIsNotUnderstood(t *testing.T) {
 	}
 }
 
-func TestOtherEnginesHaveNoPlanYet(t *testing.T) {
+func TestAUnityGameWithAGalleryOfItsOwn(t *testing.T) {
 	m := write(t)
-	if _, err := m.open(t, "Star Ferry").Plan(); !errors.Is(err, ErrNotYet) {
+	for title, want := range map[string]error{"Star Ferry": ErrCustom, "Harbour Day": ErrRenPy} {
+		if _, err := m.open(t, title).Plan(); !errors.Is(err, want) {
+			t.Error(title, err)
+		}
+	}
+}
+
+func TestPlansTheUnlockOfANaninovelGame(t *testing.T) {
+	m := write(t)
+	g := m.open(t, "Last Tram")
+	p, err := g.Plan()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if p.Pictures != 4 || p.New != 3 || p.Aside != 1 || p.Other != 2 || len(p.Files) != 1 ||
+		p.String() != "4 pictures, 1 more left alone because of its name (it looks like something paid, a code or an age check), 2 closed items not called pictures left alone" {
+		t.Errorf("%+v %v", p, p)
+	}
+	do(t, p)
+	saves := filepath.Join(g.Places[0].Path, "Saves")
+	if got, _ := os.ReadFile(filepath.Join(saves, "GlobalSave.nson")); string(got) == testgames.Tram("CG/Stop_1") || len(got) == 0 {
+		t.Error("nothing was written")
+	}
+	if p = m.plan(t, "Last Tram"); p.New != 0 || len(p.Files) != 0 {
+		t.Errorf("after the unlock still %d new", p.New)
+	}
+	// The same save as plain text, one folder deeper.
+	os.RemoveAll(saves)
+	deep := filepath.Join(saves, "player1", "globalsave.JSON")
+	os.MkdirAll(filepath.Dir(deep), 0o755)
+	os.WriteFile(deep, []byte(testgames.TramText()), 0o644)
+	if p = m.plan(t, "Last Tram"); p.New != 4 || len(p.Files[deep]) == 0 {
+		t.Errorf("as text: %+v", p)
+	}
+}
+
+func TestNaninovelGamesWithoutAPlan(t *testing.T) {
+	m := write(t)
+	os.Rename(filepath.Join(m.dir, "Last Tram"), filepath.Join(m.dir, "[Last Tram"))
+	g := m.open(t, "[Last Tram")
+	file := filepath.Join(g.Places[0].Path, "Saves", "GlobalSave.nson")
+	only := func(names ...string) string { return testgames.NaniPack(testgames.NaniSave(names, nil)) }
+	for text, want := range map[string]error{
+		"scrambled": naninovel.ErrLocked, only("Tips/Tram"): ErrCustom, only("CG/Patreon"): ErrAside, only(): ErrNoGallery,
+		testgames.NaniPack(`{"objectJsonMap":{"keys":[],"values":[]}}`): ErrNotPlayed,
+	} {
+		os.WriteFile(file, []byte(text), 0o644)
+		if _, err := g.Plan(); !errors.Is(err, want) {
+			t.Errorf("%v, want %v", err, want)
+		}
+	}
+	// One save that cannot be read must stop the other from being changed.
+	os.WriteFile(filepath.Join(filepath.Dir(file), "GlobalSave.json"), []byte(testgames.TramText()), 0o644)
+	os.WriteFile(file, []byte("scrambled"), 0o644)
+	if _, err := g.Plan(); !errors.Is(err, naninovel.ErrLocked) {
 		t.Error(err)
+	}
+	// Not played yet. The add-on is known by its file, or by its name in the compiled program.
+	os.RemoveAll(filepath.Dir(file))
+	if _, err := g.Plan(); !errors.Is(err, ErrNotPlayed) {
+		t.Error(err)
+	}
+	data := filepath.Join(g.Folder, "Last Tram_Data")
+	os.RemoveAll(filepath.Join(data, "Managed"))
+	if _, err := g.Plan(); !errors.Is(err, ErrCustom) {
+		t.Error(err)
+	}
+	os.MkdirAll(filepath.Join(data, "il2cpp_data", "Metadata"), 0o755)
+	os.WriteFile(filepath.Join(data, "il2cpp_data", "Metadata", "global-metadata.dat"), []byte("\x00Elringus.Naninovel.Runtime.dll\x00"), 0o644)
+	if _, err := g.Plan(); !errors.Is(err, ErrNotPlayed) {
+		t.Error(err)
+	}
+}
+
+func TestNamesThatLookPaidAreLeftAlone(t *testing.T) {
+	m := write(t)
+	was := m.plan(t, "Night Bus")
+	for i, list := range func() []map[string]string { a, b := testgames.NightBus(); return []map[string]string{a, b} }() {
+		other := map[string]string{}
+		for name, text := range list {
+			other[name] = strings.ReplaceAll(text, "sf.endings.sea", "sf.endings.premiumSea")
+		}
+		os.WriteFile(filepath.Join(m.dir, "Night Bus", []string{"data.xp3", "patch.xp3"}[i]), []byte(testgames.Pack(other, testgames.XP3Options{})), 0o644)
+	}
+	if p := m.plan(t, "Night Bus"); p.Marks != was.Marks-1 || p.Aside != 1 {
+		t.Errorf("KiriKiri: %+v", p)
+	}
+
+	file := filepath.Join(m.dir, "Tea House", "resources", "app", "data", "scenario", "cg.ks")
+	page, err := os.ReadFile(file)
+	if err != nil {
+		t.Fatal(err)
+	}
+	was = m.plan(t, "Tea House")
+	images := filepath.Join(filepath.Dir(file), "..", "bgimage")
+	list, _ := os.ReadDir(images)
+	text := string(page)
+	for _, d := range list {
+		if name := d.Name(); strings.Contains(text, name) {
+			os.Rename(filepath.Join(images, name), filepath.Join(images, "premium_"+name))
+			text = strings.ReplaceAll(text, name, "premium_"+name)
+			break
+		}
+	}
+	os.WriteFile(file, []byte(text), 0o644)
+	if p := m.plan(t, "Tea House"); p.Pictures != was.Pictures-1 || p.Aside != 1 {
+		t.Errorf("Tyrano: %+v", p)
+	}
+
+	script := filepath.Join(m.dir, "Old Harbour", "nscript.dat")
+	old, err := os.ReadFile(script)
+	if err != nil {
+		t.Fatal(err)
+	}
+	was = m.plan(t, "Old Harbour")
+	os.WriteFile(script, []byte(testgames.NScript(strings.ReplaceAll(testgames.NScript(string(old)), "*storm", "*dlc_storm"))), 0o644)
+	if p := m.plan(t, "Old Harbour"); p.Scenes != was.Scenes-1 || p.Aside != 1 {
+		t.Errorf("NScripter: %+v", p)
 	}
 }
 

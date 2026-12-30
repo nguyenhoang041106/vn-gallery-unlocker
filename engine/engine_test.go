@@ -71,6 +71,7 @@ func TestFindsTheSavesWhereTheEngineKeepsThem(t *testing.T) {
 		"Snow Letter":  {{Path: home("ProgramData", "SnowLetter")}},
 		"Night Bus":    {{Path: game("Night Bus", "savedata")}},
 		"Glass Garden": {{Path: home("Documents", "GlassGarden")}},
+		"Last Tram":    {{Path: home("AppData", "LocalLow", "Made Up Studio", "Last Tram")}},
 		"Star Ferry":   {{Path: home("AppData", "LocalLow", "Made Up Studio", "Star Ferry")}},
 	} {
 		if g := m.open(t, title); !reflect.DeepEqual(g.Places, want) {
