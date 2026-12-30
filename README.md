@@ -1,22 +1,55 @@
 # VN Gallery Unlocker
 
-A small program that unlocks the gallery (pictures, scenes, replays) of
-visual novels you own, on your own PC, by changing only the save data. It is
-the sister of the Ren'Py Gallery Unlocker and is for the other engines.
+A small Windows program that opens the gallery (pictures, scenes, replays) of
+visual novels you own, on your own PC, by changing only the save data. It is the
+sister of the Ren'Py Gallery Unlocker and is for the other engines.
 
-**Version 0.4 unlocks TyranoScript, NScripter and KiriKiri games.** For Unity
-it so far recognises the game, finds the saves, backs them up and puts them back
-exactly.
+| Engine | Unlock | Backup and undo |
+|---|---|---|
+| TyranoScript, TyranoBuilder | yes | yes |
+| NScripter, ONScripter | yes | yes |
+| KiriKiri 2 and Z, with KAG | yes, if the archives are not encrypted | yes |
+| Unity with the Naninovel add-on | yes | yes, but not what is in the registry |
+| Other Unity games | no | yes, but not what is in the registry |
+| Ren'Py | use the Ren'Py Gallery Unlocker | |
 
-| Engine | Recognised | Saves found | Unlock |
-|---|---|---|---|
-| TyranoScript, TyranoBuilder | yes | yes | yes, see below |
-| NScripter, ONScripter | yes | yes | yes, see below |
-| KiriKiri 2 and Z, with KAG | yes | yes | yes, see below |
-| Unity | yes | yes, not the ones in the registry | to be looked at |
-| Ren'Py | yes | use the Ren'Py Gallery Unlocker | |
+## First run
 
-## Use
+1. Start the game itself once, save, and close it. Without a save there is
+   nothing to change.
+2. Double-click `VNGalleryUnlocker.exe`. Windows may say that it does not know
+   the program, because it is not signed. **More info**, then **Run anyway**,
+   starts it. If a black window stays open behind it, leave it: closing it stops
+   the program.
+3. Pick the game under **Games found**. It looks in Steam, itch, Downloads,
+   Desktop, Documents and Games. For any other place use **Browse** or paste the
+   folder. Dropping the folder of a game on the program works too.
+4. Read what it found. Nothing has been changed so far.
+5. Press **Unlock**. It backs up the saves, compares the copy byte by byte, and
+   only then opens the gallery.
+6. Start the game and look at its gallery.
+
+**Undo** puts the saves back as they were. If you have played on since, it asks
+first, because that play goes back too; it is kept as a backup.
+**Back up saves** makes a copy at any time, and every copy is listed under
+"backups of this game" with a **Put back** button.
+
+Backups are in `%APPDATA%\VNGalleryUnlocker\backups`. The program never deletes
+one. The window is a page that the program shows on your own PC only
+(127.0.0.1); it uses no internet. The program ends by itself a few seconds after
+the window is closed.
+
+## When it does not unlock
+
+| It says | What it means |
+|---|---|
+| No saves were found yet | Start the game once, save, close it, look again. |
+| The game is open | Close the game first. |
+| Locked, encrypted or protected | The maker closed these files. The program does not open them, and changes nothing. |
+| No gallery that it understands | The maker wrote a gallery of its own kind. The program does not guess. |
+| Left alone because of its name | The name looks like something paid, a code or an age check. |
+
+## As commands
 
     VNGalleryUnlocker check  GAME
     VNGalleryUnlocker unlock GAME
@@ -24,13 +57,9 @@ exactly.
     VNGalleryUnlocker list   GAME
     VNGalleryUnlocker undo   GAME
 
-GAME is the folder of the game or the program in it. `check` only looks and
-changes nothing. Dropping a game folder on the program is a check too; then type
-`unlock`, or later `undo`, and press Enter.
+GAME is the folder of the game or the program in it. `check` only looks.
 
-Start the game once and close it before the first unlock, so that it has a save.
-
-Backups are in `%APPDATA%\VNGalleryUnlocker\backups`.
+The rest of this page says how each engine is handled, and what is not certain.
 
 ## Tyrano games
 
@@ -44,7 +73,7 @@ else in the save stays letter for letter.
   `webstorage_compress`) both work. For the browser it adds one small file to
   the storage and changes none of the files that are there.
 - After you have played on, the browser has rewritten its storage, so the undo
-  asks for `-full`. That also takes back what you saved since; those newer saves
+  asks first (`-full` as a command). That also takes back what you saved since; those newer saves
   are kept as a backup.
 - A gallery the maker wrote in another way is not understood. The program then
   says so and changes nothing.
@@ -108,11 +137,39 @@ It also knows two ready-made galleries: the CGMode add-on, and the picture list
 - If the game keeps its marks in a list that it makes on its first start, start
   the story or the gallery once before the unlock.
 
+## Unity games
+
+Unity has no standard gallery. The program can open one kind, that of the add-on
+Naninovel. Its shared save (`GlobalSave.nson` or `GlobalSave.json`) lists every
+item that can be unlocked with yes or no next to it. The program turns "no" into
+"yes" for the items whose name starts with `CG/`, which is how Naninovel names
+its gallery pictures. The rest stays letter for letter.
+
+- Items with other names, such as tips or a maker's own, are counted and left
+  alone.
+- Naninovel before release 1.18 listed only what was already open, so there is
+  nothing to turn on there. A maker can also use a name other than `CG`.
+- A save that was encrypted by the maker is not opened.
+- Two other known add-ons cannot be done. Nova writes down only what was already
+  seen, and Fungus has no gallery. What UTAGE writes could not be confirmed, so it
+  is left alone.
+- Many Unity games keep settings and marks in the Windows registry. The program
+  neither changes nor backs up the registry.
+
+## Names that are left alone
+
+In every engine, a picture, scene or mark stays closed when its name looks like
+something paid: patreon, premium, dlc, vip, bought, licensed and the like. Marks
+of KiriKiri games also stay closed when they look like a password, a code, a demo
+or an age check. NScripter marks are numbers without names, so for them only the
+picture files and the names of the scenes can be looked at.
+
 ## What it promises
 
 - Nothing is changed without a backup that was read back and compared first.
 - Undo gives back every byte and date. If the game has saved since, undo stops
-  and says so; `undo -full` goes back all the same and keeps the newer saves.
+  and says so. On your word (`undo -full`) it goes back all the same and
+  keeps the newer saves.
 - If a change fails halfway, everything already changed is put back.
 - It does nothing while the game is open.
 - It opens no locked or encrypted files, gets around no payment, licence or
@@ -124,6 +181,11 @@ It also knows two ready-made galleries: the CGMode add-on, and the picture list
   own sample game, ONScripter and KiriKiri 2 with small made-up games. It was
   not tried on a shop-bought game. The Windows program was tried under Wine, not
   on a real Windows PC.
+- The Naninovel part was never tried with that add-on or with a real game, only
+  on made-up saves. Naninovel is not open source, so the form of its save was
+  taken from its documentation and from three open source tools of other people
+  that read such saves. Look closely at the first game you try, and use undo if
+  its gallery looks wrong.
 - KiriKiri Z was only used to check how the game and its saves are found. It
   runs the same KAG scripts and writes the same saves, but no game was unlocked
   in it. The CGMode add-on was unlocked in the real KiriKiri 2; the KAGEX list
@@ -131,8 +193,8 @@ It also knows two ready-made galleries: the CGMode add-on, and the picture list
 - NScripter itself, the older Windows engine, was not at hand. ONScripter was
   written to read and write the same saves.
 - The way an NScripter or KiriKiri gallery is recognised was built from the rules
-  of the script language, not from many real games. Look at the counts that `check`
-  gives before the unlock.
+  of the script language, not from many real games. Look at the counts before the
+  unlock.
 - TyranoBuilder is taken to write the same scripts as TyranoScript; no game made
   with it was at hand.
 - Where the browser part of a Tyrano game keeps its saves differs between
@@ -144,4 +206,4 @@ It also knows two ready-made galleries: the CGMode add-on, and the picture list
 Go 1.27.5, nothing else.
 
     go test ./...
-    GOOS=windows go build -o dist/VNGalleryUnlocker.exe .
+    GOOS=windows go build -trimpath -ldflags "-s -w" -o dist/VNGalleryUnlocker.exe .
