@@ -1,0 +1,64 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>VN Gallery Unlocker</title>
+<link rel="icon" href="icon.svg">
+<link rel="stylesheet" href="style.css">
+<script src="app.js" defer></script>
+</head>
+<body>
+<main>
+  <header>
+    <h1>VN Gallery Unlocker</h1>
+    <button id="backups" class="quiet">Open backup folder</button>
+  </header>
+  <p id="error" class="error" role="alert" hidden></p>
+
+  <section id="choose">
+    <p>Choose a game on this PC. Nothing changes until you press Unlock, and Undo takes it back.</p>
+    <h2 id="list-title">Games found</h2>
+    <p id="looking" class="hint">Looking in Steam, itch, Downloads, Desktop, Documents and Games…</p>
+    <ul id="games"></ul>
+    <h2>Another folder</h2>
+    <form id="by-path">
+      <input id="path" aria-label="Folder of the game" placeholder="Paste the folder of the game" autocomplete="off" spellcheck="false">
+      <button>Open</button>
+      <button type="button" id="browse" class="plain">Browse</button>
+    </form>
+    <div id="browser" hidden>
+      <p class="hint" id="here"></p>
+      <ul id="folders"></ul>
+    </div>
+    <p class="hint">Works with TyranoScript, NScripter, KiriKiri, and Unity games made with Naninovel. For Ren'Py games use the Ren'Py Gallery Unlocker.</p>
+  </section>
+
+  <section id="game" hidden>
+    <button id="back" class="quiet">Back to all games</button>
+    <h2 id="name"></h2>
+    <p id="where" class="hint"></p>
+    <p id="done" class="good" role="status" hidden></p>
+    <p id="problem" class="error" hidden></p>
+    <div id="work">
+      <p id="state"></p>
+      <ul id="counts"></ul>
+      <p id="found" class="hint"></p>
+    </div>
+    <p id="buttons">
+      <button id="unlock">Unlock</button>
+      <button id="undo" class="plain">Undo</button>
+      <button id="copy" class="plain">Back up saves</button>
+      <button id="again" class="plain">Look again</button>
+    </p>
+    <ul id="notes" class="hint"></ul>
+    <details id="saves"><summary></summary><ul></ul></details>
+    <details id="files"><summary>Files that Unlock will change</summary><ul></ul></details>
+    <details id="kept"><summary></summary>
+      <p class="hint">Putting one back takes the saves to that moment. What you have now is kept as one more backup first.</p>
+      <ul></ul></details>
+  </section>
+  <footer class="hint">Version <span id="version"></span>. It opens only what is already in the game's files, and it never uses the internet.</footer>
+</main>
+</body>
+</html>

@@ -1,6 +1,7 @@
 package main
 
 import (
+	"errors"
 	"os"
 	"path/filepath"
 	"strings"
@@ -28,7 +29,6 @@ func newDesk(t *testing.T) desk {
 		sys:     engine.System{GOOS: "windows", Env: p.Env},
 		vault:   &vault.Vault{Dir: filepath.Join(dir, "backups")},
 		running: func(string) ([]string, error) { return nil, nil },
-		in:      strings.NewReader(""),
 		out:     out,
 	}, out, filepath.Join(dir, "Games")}
 }
@@ -64,16 +64,21 @@ func TestCheckTellsAndChangesNothing(t *testing.T) {
 	}
 }
 
-func TestAPathAloneIsACheck(t *testing.T) {
+func TestADoubleClickAndADroppedFolderOpenTheWindow(t *testing.T) {
 	d := newDesk(t)
-	d.in = strings.NewReader("\n")
-	has(t, d.try(t, 0, filepath.Join(d.games, "Night Bus", "nightbus.exe")), "KiriKiri", "Press Enter")
-}
-
-func TestStartedWithNothingAsksForAFolder(t *testing.T) {
-	d := newDesk(t)
-	d.in = strings.NewReader("\"" + filepath.Join(d.games, "Tea House") + "\"\n\n")
-	has(t, d.try(t, 0), "folder of a game", "TyranoScript", "Press Enter")
+	opened := "nothing"
+	d.window = func(path string) error { opened = path; return nil }
+	d.try(t, 0)
+	if opened != "" {
+		t.Errorf("%q", opened)
+	}
+	tea := filepath.Join(d.games, "Tea House")
+	if d.try(t, 0, tea); opened != tea {
+		t.Errorf("%q", opened)
+	}
+	has(t, d.try(t, 0, "version"), version)
+	d.window = func(string) error { return errors.New("no luck") }
+	has(t, d.try(t, 1), "No luck.")
 }
 
 func TestBackupThenUndo(t *testing.T) {
@@ -201,22 +206,5 @@ func TestNoUnlockWithoutAGoodReason(t *testing.T) {
 	d.try(t, 1, "unlock", tea)
 	if n := changes(was, tree(t, d.games)); n != 0 {
 		t.Errorf("%d files changed", n)
-	}
-}
-
-func TestUnlockAndUndoByTypingInTheWindow(t *testing.T) {
-	d := newDesk(t)
-	tea := filepath.Join(d.games, "Tea House")
-	was := tree(t, d.games)
-	d.in = strings.NewReader("Unlock\r\nwhat\nundo\n\nunlock\n")
-	has(t, d.try(t, 0, tea), "Type unlock", "is open", "Type undo", "exactly as they were")
-	if n := changes(was, tree(t, d.games)); n != 0 {
-		t.Errorf("%d files changed", n)
-	}
-	d.in = strings.NewReader("")
-	d.try(t, 0, tea) // no input at all must end
-	d.in = strings.NewReader("\n")
-	if text := d.try(t, 0, filepath.Join(d.games, "Star Ferry")); strings.Contains(text, "Type unlock") {
-		t.Error("offers an unlock it cannot do")
 	}
 }

@@ -337,3 +337,33 @@ func TestUndoGoesForTheToolsOwnChangeFirst(t *testing.T) {
 		t.Error(got, err)
 	}
 }
+
+func TestTellsWhatAnUndoWouldMeet(t *testing.T) {
+	w := newWorld(t)
+	b, err := w.v.Create("Game", w.game, w.at)
+	if err != nil {
+		t.Fatal(err)
+	}
+	look := func(wantSame, wantSince bool) {
+		t.Helper()
+		same, since, err := w.v.State(b)
+		if err != nil || same != wantSame || since != wantSince {
+			t.Errorf("same %v, since %v, %v", same, since, err)
+		}
+	}
+	look(true, false)
+	var file string
+	for name := range contents(b.Roots) {
+		file = name
+		break
+	}
+	if err := w.v.Apply(b.ID, map[string][]byte{file: []byte("opened")}); err != nil {
+		t.Fatal(err)
+	}
+	if b, err = w.v.Latest(w.game); err != nil {
+		t.Fatal(err)
+	}
+	look(false, false)
+	put(t, file, "played on")
+	look(false, true)
+}

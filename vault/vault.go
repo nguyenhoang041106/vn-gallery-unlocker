@@ -305,16 +305,15 @@ func (v *Vault) Undo(id string, full bool) (*Backup, error) {
 	if err != nil {
 		return nil, err
 	}
-	now, err := scanAll(b.places())
+	same, since, err := v.State(b)
 	if err != nil {
 		return nil, err
 	}
-	is, was := contents(now), contents(b.Roots)
-	if maps.Equal(is, was) {
+	if same {
 		b.Undone = true
 		return nil, errors.Join(ErrSame, v.save(b, filepath.Join(v.Dir, id)))
 	}
-	if !full && changed(is, was, b.After) {
+	if !full && since {
 		return nil, ErrChanged
 	}
 	kept, err := v.create(&Backup{Game: b.Game, Folder: b.Folder, Safety: true}, b.places())
@@ -326,6 +325,18 @@ func (v *Vault) Undo(id string, full bool) (*Backup, error) {
 	}
 	b.Undone = true
 	return kept, v.save(b, filepath.Join(v.Dir, id))
+}
+
+// State tells what an undo would meet: whether the saves are already as in
+// the backup, and whether the game has saved since.
+func (v *Vault) State(b *Backup) (same, since bool, err error) {
+	now, err := scanAll(b.places())
+	if err != nil {
+		return false, false, err
+	}
+	is, was := contents(now), contents(b.Roots)
+	same = maps.Equal(is, was)
+	return same, !same && changed(is, was, b.After), nil
 }
 
 // changed reports whether any file is neither as in the backup nor as this

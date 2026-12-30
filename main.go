@@ -1,11 +1,9 @@
 // VN Gallery Unlocker recognises the engine of a visual novel, finds its
 // saves, backs them up and opens the gallery. Undo puts the saves back.
-// So far it can open the gallery of TyranoScript, NScripter and
-// KiriKiri games.
+// Started by itself it opens a window; every step works as a command too.
 package main
 
 import (
-	"bufio"
 	"errors"
 	"flag"
 	"fmt"
@@ -20,7 +18,12 @@ import (
 	"vngalleryunlocker/vault"
 )
 
-const usage = `How to use it:
+const version = "1.0"
+
+const usage = `VN Gallery Unlocker ` + version + `
+
+Start it without anything, or drop a game folder on it, to open its window.
+The same steps as commands:
 
   check  GAME     tell the engine, the saves and the gallery; changes nothing
   unlock GAME     back up the saves, then open the gallery
@@ -28,8 +31,7 @@ const usage = `How to use it:
   list   GAME     show the backups
   undo   GAME     put the saves back as they were in the last backup
 
-GAME is the folder of the game or the program in it. You can also drop a
-game folder on this program: that is a check, and then you can type unlock.
+GAME is the folder of the game or the program in it.
 
 undo -full GAME     also when the game has saved since
 undo -id ID GAME    one certain backup out of the list
@@ -39,8 +41,10 @@ type app struct {
 	sys     engine.System
 	vault   *vault.Vault
 	running func(folder string) ([]string, error)
-	in      io.Reader
 	out     io.Writer
+	window  func(path string) error // opens the window, with a game or without
+	find    func() []string         // looks for games on this PC
+	first   string                  // the game to begin with
 }
 
 func main() {
@@ -53,9 +57,10 @@ func main() {
 		sys:     engine.System{GOOS: runtime.GOOS, Env: os.Getenv},
 		vault:   &vault.Vault{Dir: filepath.Join(settings, "VNGalleryUnlocker", "backups")},
 		running: procs.In,
-		in:      os.Stdin,
 		out:     os.Stdout,
+		find:    func() []string { return findGames(commonPlaces(runtime.GOOS, os.Getenv)) },
 	}
+	a.window = a.serve
 	os.Exit(a.run(os.Args[1:]))
 }
 
@@ -65,7 +70,11 @@ func (a *app) say(format string, args ...any) { fmt.Fprintf(a.out, format+"\n", 
 // not be done and 2 when the command was not understood.
 func (a *app) run(args []string) int {
 	if len(args) == 0 {
-		return a.ask()
+		return a.show("")
+	}
+	if args[0] == "version" {
+		a.say("%s", version)
+		return 0
 	}
 	set := flag.NewFlagSet(args[0], flag.ContinueOnError)
 	set.SetOutput(io.Discard)
@@ -80,9 +89,7 @@ func (a *app) run(args []string) int {
 	}[args[0]]
 	if do == nil {
 		if _, err := os.Stat(args[0]); err == nil && len(args) == 1 {
-			code := a.open(args[0], a.check)
-			a.wait(bufio.NewReader(a.in), args[0])
-			return code
+			return a.show(args[0])
 		}
 		a.say(usage)
 		return 2
@@ -94,52 +101,12 @@ func (a *app) run(args []string) int {
 	return a.open(set.Arg(0), do)
 }
 
-// ask is for a start by double click.
-func (a *app) ask() int {
-	in := bufio.NewReader(a.in)
-	a.say("Paste the folder of a game and press Enter. This only looks and changes nothing.")
-	line, _ := in.ReadString('\n')
-	code := 2
-	path := strings.Trim(strings.TrimSpace(line), `"`)
-	if path != "" {
-		code = a.open(path, a.check)
-	} else {
-		a.say(usage)
+func (a *app) show(path string) int {
+	if err := a.window(path); err != nil {
+		a.say("%s.", sentence(err))
+		return 1
 	}
-	a.wait(in, path)
-	return code
-}
-
-// wait keeps the window open and takes the next word for the game in it.
-func (a *app) wait(in *bufio.Reader, path string) {
-	for {
-		offer := ""
-		if g, err := a.sys.Open(path); path != "" && err == nil {
-			if p, err := g.Plan(); err == nil && p.New > 0 {
-				offer = "Type unlock and press Enter to open the gallery. "
-			} else if b, err := a.vault.Latest(g.Folder); err == nil && b.After != nil {
-				offer = "Type undo and press Enter to take the unlock back. "
-			}
-		}
-		a.say("\n%sPress Enter to close.", offer)
-		line, err := in.ReadString('\n')
-		word := strings.ToLower(strings.TrimSpace(line))
-		do := map[string]func(*engine.Game) error{
-			"unlock": a.unlock,
-			"undo":   func(g *engine.Game) error { return a.undo(g, "", false) },
-		}[word]
-		switch {
-		case word == "" || offer == "":
-			return
-		case do == nil:
-			a.say("That was not understood, so nothing was done.")
-		default:
-			a.open(path, do)
-		}
-		if err != nil {
-			return
-		}
-	}
+	return 0
 }
 
 func (a *app) open(path string, do func(*engine.Game) error) int {
@@ -200,9 +167,9 @@ func (a *app) check(g *engine.Game) error {
 		case err != nil:
 			a.say("Gallery: %s.", sentence(err))
 		case p.New == 0:
-			a.say("Gallery: %s, all open", p)
+			a.say("Gallery: all open. Found: %s.", p)
 		default:
-			a.say("Gallery: %s, %d still closed", p, p.New)
+			a.say("Gallery: %d still closed. Found: %s.", p.New, p)
 			next = " To open the gallery use unlock."
 		}
 	}
@@ -220,7 +187,7 @@ func (a *app) unlock(g *engine.Game) error {
 		return err
 	}
 	if p.New == 0 {
-		a.say("The gallery of %s is open already: %s. Nothing was changed.", g.Name, p)
+		a.say("The gallery of %s is open already. Nothing was changed. Found: %s.", g.Name, p)
 		return nil
 	}
 	b, err := a.create(g)
@@ -238,8 +205,8 @@ func (a *app) unlock(g *engine.Game) error {
 		_, back := a.vault.Undo(b.ID, true)
 		return errors.Join(errors.New("the unlock did not hold, so the saves were put back"), err, back)
 	}
-	a.say("The gallery of %s is open: %s, %d of them new.", g.Name, p, p.New)
-	a.say("To take it back use undo.")
+	a.say("The gallery of %s is open, %d new. Found: %s.", g.Name, p.New, p)
+	a.say("The undo step puts the saves back as they were.")
 	return nil
 }
 
@@ -291,19 +258,23 @@ func (a *app) list(g *engine.Game) error {
 		a.say("No backups of %s yet.", g.Name)
 	}
 	for _, b := range list {
-		kind := "made by hand"
-		switch {
-		case b.Safety:
-			kind = "made just before an undo"
-		case b.After != nil:
-			kind = "made before an unlock"
-		}
-		if b.Undone {
-			kind += ", put back since"
-		}
-		a.say("%s  %s, %s", b.ID, files(b.Files()), kind)
+		a.say("%s  %s, %s", b.ID, files(b.Files()), kind(b))
 	}
 	return nil
+}
+
+func kind(b *vault.Backup) string {
+	s := "made by hand"
+	switch {
+	case b.Safety:
+		s = "made just before an undo"
+	case b.After != nil:
+		s = "made before an unlock"
+	}
+	if b.Undone {
+		s += ", put back since"
+	}
+	return s
 }
 
 func (a *app) undo(g *engine.Game, id string, full bool) error {
