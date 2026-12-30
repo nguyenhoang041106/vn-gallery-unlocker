@@ -197,3 +197,14 @@ func TestAnUnreadableScriptIsAnError(t *testing.T) {
 		scan(t, game(box{"data/scenario/a.ks": text}))
 	}
 }
+
+type one string
+
+func (one) List() ([]string, error)       { return []string{"data/scenario/a.ks"}, nil }
+func (o one) Read(string) ([]byte, error) { return []byte(o), nil }
+
+func TestAScriptWithNoEnd(t *testing.T) {
+	if _, err := Scan(one(strings.Repeat("[a]", most+1))); !errors.Is(err, ErrLarge) {
+		t.Error(err)
+	}
+}

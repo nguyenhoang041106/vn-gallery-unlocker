@@ -2,6 +2,7 @@ package kirikiri
 
 import (
 	"errors"
+	"strings"
 	"testing"
 	"unicode/utf16"
 )
@@ -55,5 +56,17 @@ func TestSaveText(t *testing.T) {
 		if _, _, err := Decode(bad); err == nil {
 			t.Errorf("% x was read", bad)
 		}
+	}
+}
+
+func TestASaveWithHalfALetter(t *testing.T) {
+	if _, _, err := Decode([]byte("\xff\xfea\x00\x00\xd8b\x00")); !errors.Is(err, ErrSave) {
+		t.Error(err)
+	}
+}
+
+func TestEndlessConditions(t *testing.T) {
+	if parseExpr("1"+strings.Repeat(" if 1", 1000)) != nil || parseExpr("1"+strings.Repeat(" if 1", 20)) == nil {
+		t.Error("the depth has no end, or no room")
 	}
 }

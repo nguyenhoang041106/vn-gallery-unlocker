@@ -2,6 +2,7 @@ package tyrano
 
 import (
 	"encoding/json"
+	"errors"
 	"path"
 	"regexp"
 	"slices"
@@ -45,6 +46,11 @@ var galleryTags = map[string]*regexp.Regexp{
 	"setreplay":           marksScene,
 }
 
+// ErrLarge is for scripts that no real game has.
+var ErrLarge = errors.New("they are too large")
+
+const most = 2_000_000 // tags in one game
+
 type scanner struct {
 	Gallery
 	files   map[string]bool            // every file, in small letters
@@ -67,6 +73,7 @@ func Scan(files Files) (*Gallery, error) {
 	s := &scanner{files: map[string]bool{}, labels: map[string]map[string]bool{}, macros: map[string][]*tag{},
 		known: map[string]bool{}, counted: map[string]bool{}, unclear: map[*tag]bool{}}
 	var flow []*tag
+	bytes, count := 0, 0
 	for _, name := range slices.Sorted(slices.Values(list)) {
 		low := strings.ToLower(name)
 		s.files[low] = true
@@ -77,7 +84,12 @@ func Scan(files Files) (*Gallery, error) {
 		if err != nil {
 			return nil, err
 		}
-		flow = append(flow, s.script(low, parse(string(text)))...)
+		tags := parse(string(text))
+		bytes, count = bytes+len(text), count+len(tags)
+		if bytes > 256<<20 || count > most {
+			return nil, ErrLarge
+		}
+		flow = append(flow, s.script(low, tags)...)
 	}
 	for name, how := range galleryTags {
 		var code strings.Builder

@@ -15,8 +15,9 @@ func In(folder string) ([]string, error) {
 		return nil, err
 	}
 	var out []string
+	inside := within(folder)
 	for _, p := range list {
-		if exe, _ := os.Readlink(filepath.Join(p, "exe")); inside(folder, exe) && filepath.Base(p) != strconv.Itoa(os.Getpid()) {
+		if exe, _ := os.Readlink(filepath.Join(p, "exe")); inside(exe) && filepath.Base(p) != strconv.Itoa(os.Getpid()) {
 			out = append(out, filepath.Base(exe))
 		}
 	}

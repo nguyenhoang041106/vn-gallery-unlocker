@@ -46,6 +46,7 @@ the window is closed.
 | No saves were found yet | Start the game once, save, close it, look again. |
 | The game is open | Close the game first. |
 | Locked, encrypted or protected | The maker closed these files. The program does not open them, and changes nothing. |
+| Windows keeps its saves apart | An old game in Program Files may not write there, so its saves lie in a hidden folder. Copy the game and those saves to a folder of your own and use that copy. |
 | No gallery that it understands | The maker wrote a gallery of its own kind. The program does not guess. |
 | Left alone because of its name | The name looks like something paid, a code or an age check. |
 
@@ -75,6 +76,8 @@ else in the save stays letter for letter.
 - After you have played on, the browser has rewritten its storage, so the undo
   asks first (`-full` as a command). That also takes back what you saved since; those newer saves
   are kept as a backup.
+- Two games whose makers gave them the same inner name share one browser storage.
+  The program says so; an undo then puts back the saves of both.
 - A gallery the maker wrote in another way is not understood. The program then
   says so and changes nothing.
 - Old games that keep saves in `.localstorage` files can be backed up but not
@@ -124,9 +127,10 @@ least three such marks. The mark that shows the way to the gallery is set too.
 It also knows two ready-made galleries: the CGMode add-on, and the picture list
 (`cglist.csv`) of KAGEX.
 
-- Archives that are encrypted or marked as protected, and scripts that were
-  compiled, are not opened. The program says so and changes nothing. Many games
-  from a shop are like this.
+- Archives that are encrypted or marked as protected are not opened. The program
+  says so and changes nothing. Many games from a shop are like this. The same goes
+  for games whose story was compiled. Compiled system scripts (`.tjs`) next to
+  a readable story are passed over, so what they do is not looked at.
 - A mark that is set right after something was typed in stays as it is.
 - Scenes that KAGEX counts as played stay closed; only its pictures open.
 - A gallery where every question stands in a part of its own, or with fewer than
@@ -170,8 +174,10 @@ picture files and the names of the scenes can be looked at.
 - Undo gives back every byte and date. If the game has saved since, undo stops
   and says so. On your word (`undo -full`) it goes back all the same and
   keeps the newer saves.
-- If a change fails halfway, everything already changed is put back.
-- It does nothing while the game is open.
+- If a change fails halfway, everything already changed is put back. Every change
+  and every undo is read back afterwards.
+- It does nothing while the game is open. It looks at the start and once more
+  right before the change.
 - It opens no locked or encrypted files, gets around no payment, licence or
   activation, and adds nothing that is not already in the game.
 

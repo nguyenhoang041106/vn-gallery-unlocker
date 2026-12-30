@@ -92,6 +92,7 @@ func (s System) look(dir string) *Game {
 	for _, try := range []func(System, *Game) bool{renpy, isTyrano, unity, isNScripter, isKiriKiri} {
 		g := &Game{Folder: dir, Name: filepath.Base(dir)}
 		if try(s, g) {
+			s.apart(g)
 			return g
 		}
 	}
@@ -111,7 +112,7 @@ func renpy(s System, g *Game) bool {
 // than one game's saves is never taken: undo would touch all of it.
 func (s System) saves(g *Game, dir string, match ...string) {
 	dir = filepath.Clean(dir)
-	if !filepath.IsAbs(dir) || slices.Contains(g.Looked, dir) {
+	if !filepath.IsAbs(dir) || slices.ContainsFunc(g.Looked, func(d string) bool { return s.same(d, dir) }) {
 		return
 	}
 	if len(match) == 0 && s.tooWide(g, dir) {
@@ -126,7 +127,39 @@ func (s System) saves(g *Game, dir string, match ...string) {
 	if len(match) > 0 && !anyFits(dir, match) {
 		return
 	}
+	// Two places of which one holds the other would be backed up twice.
+	if slices.ContainsFunc(g.Places, func(q vault.Place) bool { return len(q.Match) == 0 && s.holds(q.Path, dir) }) {
+		return
+	}
+	if len(match) == 0 {
+		g.Places = slices.DeleteFunc(g.Places, func(q vault.Place) bool { return s.holds(dir, q.Path) })
+	}
 	g.Places = append(g.Places, p)
+}
+
+func (s System) same(a, b string) bool {
+	return a == b || s.GOOS == "windows" && strings.EqualFold(a, b)
+}
+
+func (s System) holds(dir, file string) bool {
+	if s.GOOS == "windows" {
+		dir, file = strings.ToLower(dir), strings.ToLower(file)
+	}
+	return within(dir, file)
+}
+
+// apart looks where Windows puts the saves of an old game that is not allowed
+// to write in its own folder. With saves in two places it is not certain
+// which ones the game reads, so nothing is changed there.
+func (s System) apart(g *Game) {
+	if s.GOOS != "windows" || s.Env("LOCALAPPDATA") == "" || g.Protected != "" || g.Engine != "NScripter" && g.Engine != "KiriKiri" {
+		return
+	}
+	dir := filepath.Join(s.Env("LOCALAPPDATA"), "VirtualStore", strings.TrimPrefix(g.Folder, filepath.VolumeName(g.Folder)))
+	if isDir(dir) {
+		g.Protected = "Windows does not let this game write in its own folder and keeps its saves in " + dir +
+			". Copy the game to a folder of your own, such as Documents, copy the saves from there into it, and use that copy."
+	}
 }
 
 func anyFits(dir string, match []string) bool {

@@ -70,6 +70,8 @@ func (g *Game) planUnity() (*Plan, error) {
 		return nil, ErrNoGallery
 	case !listed && (seen || g.naninovel()):
 		return nil, ErrNotPlayed
+	case !listed:
+		return nil, ErrUnity
 	}
 	return nil, ErrCustom
 }

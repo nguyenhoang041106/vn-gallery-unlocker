@@ -163,7 +163,8 @@ func (a *app) check(g *engine.Game) error {
 	}
 	next := ""
 	if len(g.Places) > 0 {
-		switch p, err := g.Plan(); {
+		p, err := g.Plan()
+		switch {
 		case err != nil:
 			a.say("Gallery: %s.", sentence(err))
 		case p.New == 0:
@@ -171,6 +172,9 @@ func (a *app) check(g *engine.Game) error {
 		default:
 			a.say("Gallery: %d still closed. Found: %s.", p.New, p)
 			next = " To open the gallery use unlock."
+		}
+		if err == nil && p.Note != "" {
+			a.say("%s", p.Note)
 		}
 	}
 	a.say("\nNothing was changed.%s", next)
@@ -198,7 +202,7 @@ func (a *app) unlock(g *engine.Game) error {
 	if p, err = g.Plan(); err != nil {
 		return err
 	}
-	if err := a.vault.Apply(b.ID, p.Files); err != nil {
+	if err := a.careful(g).Apply(b.ID, p.Files); err != nil {
 		return err
 	}
 	if now, err := g.Plan(); err != nil || now.New > 0 {
@@ -226,6 +230,14 @@ func (a *app) closed(g *engine.Game) error {
 		return fmt.Errorf("Close the game first (%s is open)", strings.Join(open, ", "))
 	}
 	return nil
+}
+
+// careful is the vault with one more look, right before a change, whether the
+// game was started meanwhile.
+func (a *app) careful(g *engine.Game) *vault.Vault {
+	v := *a.vault
+	v.Ready = func() error { return a.closed(g) }
+	return &v
 }
 
 func (a *app) backup(g *engine.Game) error {
@@ -292,7 +304,7 @@ func (a *app) undo(g *engine.Game, id string, full bool) error {
 	} else if !inList(list, id) {
 		return errors.New("there is no such backup, or it is damaged or of another game")
 	}
-	kept, err := a.vault.Undo(id, full)
+	kept, err := a.careful(g).Undo(id, full)
 	if errors.Is(err, vault.ErrSame) {
 		a.say("%s.", sentence(vault.ErrSame))
 		return nil

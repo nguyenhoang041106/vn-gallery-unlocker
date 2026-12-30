@@ -46,3 +46,24 @@ func TestSeesAProgramRunningInAFolder(t *testing.T) {
 		t.Errorf("while open: %v %v", open, err)
 	}
 }
+
+func TestAFolderReachedThroughALink(t *testing.T) {
+	dir := t.TempDir()
+	real := filepath.Join(dir, "real", "game")
+	os.MkdirAll(filepath.Join(real, "bin"), 0o755)
+	os.Mkdir(filepath.Join(dir, "other"), 0o755)
+	link := filepath.Join(dir, "link")
+	os.Symlink(filepath.Join(dir, "real"), link)
+	if _, err := os.Stat(link); err != nil {
+		t.Skip("no links here")
+	}
+	for _, folder := range []string{real, filepath.Join(link, "game")} {
+		in := within(folder)
+		if !in(filepath.Join(real, "game.exe")) || !in(filepath.Join(real, "bin", "game.exe")) {
+			t.Error(folder, ": not seen")
+		}
+		if in(filepath.Join(dir, "other", "x.exe")) || in(filepath.Join(dir, "real", "x.exe")) || in("") {
+			t.Error(folder, ": sees too much")
+		}
+	}
+}

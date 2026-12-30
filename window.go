@@ -237,6 +237,9 @@ func (a *app) view(g *engine.Game) (*view, error) {
 		v.Problem = sentence(err) + "."
 	} else {
 		v.Pictures, v.Scenes, v.Marks, v.New, v.Found = p.Pictures, p.Scenes, p.Marks, p.New, p.String()
+		if p.Note != "" {
+			v.Notes = append(slices.Clone(v.Notes), p.Note)
+		}
 		v.Files = slices.Sorted(maps.Keys(p.Files))
 	}
 	list, err := a.vault.List(g.Folder)

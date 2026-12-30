@@ -198,7 +198,7 @@ func TestNoUnlockWithoutAGoodReason(t *testing.T) {
 	d := newDesk(t)
 	tea := filepath.Join(d.games, "Tea House")
 	was := tree(t, d.games)
-	has(t, d.try(t, 1, "unlock", filepath.Join(d.games, "Star Ferry")), "gallery of its own")
+	has(t, d.try(t, 1, "unlock", filepath.Join(d.games, "Star Ferry")), "made with Naninovel")
 	d.running = func(string) ([]string, error) { return []string{"teahouse.exe"}, nil }
 	has(t, d.try(t, 1, "unlock", tea), "Close the game first")
 	d.running = func(string) ([]string, error) { return nil, nil }

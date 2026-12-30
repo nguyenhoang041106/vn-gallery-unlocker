@@ -37,6 +37,9 @@ type Vault struct {
 	Dir   string
 	Limit int64 // the most bytes in one backup, 0 for 2 GB
 
+	// Ready is asked right before a change and can still stop it.
+	Ready func() error
+
 	replace func(file string, data []byte, at time.Time) error // for tests
 }
 
@@ -50,6 +53,7 @@ type Backup struct {
 	After  map[string]string `json:",omitempty"` // the files this tool wrote afterwards, with their hashes
 	Undone bool              `json:",omitempty"`
 	Safety bool              `json:",omitempty"` // made just before an undo
+	Past   bool              `json:",omitempty"` // an older backup was put back since
 }
 
 // Files counts the files in the backup.
@@ -214,6 +218,13 @@ func (v *Vault) read(id string) (*Backup, error) {
 	if json.Unmarshal(data, b) != nil || b.ID != id || v.checkPlaces(b.places()) != nil {
 		return nil, ErrDamaged
 	}
+	if b.After != nil {
+		after := map[string]string{}
+		for file, h := range b.After {
+			after[key(file)] = h
+		}
+		b.After = after
+	}
 	for _, r := range b.Roots {
 		for _, e := range r.Entries {
 			if name, ok := r.name(r.file(e.Name)); !ok || name != e.Name || !e.Dir && !goodCopy.MatchString(e.Copy) {
@@ -251,7 +262,7 @@ func (v *Vault) Apply(id string, files map[string][]byte) error {
 			return fmt.Errorf("%w: %s", ErrOutside, file)
 		}
 		h := sha256.Sum256(data)
-		after[filepath.Clean(file)] = hex.EncodeToString(h[:])
+		after[key(filepath.Clean(file))] = hex.EncodeToString(h[:])
 	}
 	now, err := scanAll(b.places())
 	if err != nil {
@@ -259,6 +270,9 @@ func (v *Vault) Apply(id string, files map[string][]byte) error {
 	}
 	if !maps.Equal(contents(now), contents(b.Roots)) {
 		return ErrChanged
+	}
+	if err := v.ready(); err != nil {
+		return err
 	}
 	// Written down first: after a power cut the undo still knows which
 	// files are the tool's own.
@@ -311,7 +325,7 @@ func (v *Vault) Undo(id string, full bool) (*Backup, error) {
 	}
 	if same {
 		b.Undone = true
-		return nil, errors.Join(ErrSame, v.save(b, filepath.Join(v.Dir, id)))
+		return nil, errors.Join(ErrSame, v.save(b, filepath.Join(v.Dir, id)), v.pass(b))
 	}
 	if !full && since {
 		return nil, ErrChanged
@@ -320,11 +334,34 @@ func (v *Vault) Undo(id string, full bool) (*Backup, error) {
 	if err != nil {
 		return nil, err
 	}
+	if err := v.ready(); err != nil {
+		return nil, err
+	}
 	if err := v.restore(b); err != nil {
 		return nil, errors.Join(err, v.restore(kept))
 	}
 	b.Undone = true
-	return kept, v.save(b, filepath.Join(v.Dir, id))
+	return kept, errors.Join(v.save(b, filepath.Join(v.Dir, id)), v.pass(b))
+}
+
+func (v *Vault) ready() error {
+	if v.Ready == nil {
+		return nil
+	}
+	return v.Ready()
+}
+
+// pass marks the backups made after the one that was put back, so that the
+// next undo does not go forward to one of them.
+func (v *Vault) pass(b *Backup) error {
+	list, err := v.List(b.Folder)
+	for _, later := range list {
+		if later.ID > b.ID && !later.Safety && !later.Undone && !later.Past {
+			later.Past = true
+			err = errors.Join(err, v.save(later, filepath.Join(v.Dir, later.ID)))
+		}
+	}
+	return err
 }
 
 // State tells what an undo would meet: whether the saves are already as in
@@ -380,7 +417,7 @@ func (v *Vault) Latest(folder string) (*Backup, error) {
 	}
 	var byHand *Backup
 	for _, b := range list {
-		if b.Undone || b.Safety {
+		if b.Undone || b.Safety || b.Past {
 			continue
 		}
 		if b.After != nil {

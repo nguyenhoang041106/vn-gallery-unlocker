@@ -367,3 +367,90 @@ func TestTellsWhatAnUndoWouldMeet(t *testing.T) {
 	put(t, file, "played on")
 	look(false, true)
 }
+
+// On Windows Save.dat and save.dat are one file.
+func TestAFileWhoseNameChangedItsCase(t *testing.T) {
+	defer func(was bool) { fold = was }(fold)
+	fold = true
+	w := newWorld(t)
+	before := tree(t, w.saves)
+	b := w.backup(t)
+	if err := w.v.Apply(b.ID, map[string][]byte{filepath.Join(w.saves, "one.dat"): []byte("opened")}); err != nil {
+		t.Fatal(err)
+	}
+	os.Rename(filepath.Join(w.saves, "one.dat"), filepath.Join(w.saves, "ONE.DAT"))
+	if b, _ = w.v.Latest(w.game); b == nil {
+		t.Fatal("no backup")
+	}
+	if same, since, err := w.v.State(b); same || since || err != nil {
+		t.Error(same, since, err)
+	}
+	if _, err := w.v.Undo(b.ID, false); err != nil {
+		t.Fatal(err)
+	}
+	if now := tree(t, w.saves); now != before {
+		t.Errorf("%s\nnot\n%s", now, before)
+	}
+}
+
+func TestAnUndoIsReadBack(t *testing.T) {
+	w := newWorld(t)
+	b := w.backup(t)
+	file := filepath.Join(w.saves, "one.dat")
+	put(t, file, "played")
+	broken := true
+	w.v.replace = func(f string, data []byte, at time.Time) error {
+		if broken && f == file {
+			data, broken = []byte("half"), false
+		}
+		return replaceFile(f, data, at)
+	}
+	if _, err := w.v.Undo(b.ID, true); err == nil {
+		t.Error("a bad undo was called good")
+	}
+	if data, _ := os.ReadFile(file); string(data) != "played" {
+		t.Errorf("left %q", data)
+	}
+}
+
+func TestLooksOnceMoreRightBeforeAChange(t *testing.T) {
+	w := newWorld(t)
+	b := w.backup(t)
+	before := tree(t, w.home)
+	no := errors.New("the game was started")
+	w.v.Ready = func() error { return no }
+	if err := w.v.Apply(b.ID, map[string][]byte{filepath.Join(w.saves, "one.dat"): []byte("1")}); !errors.Is(err, no) {
+		t.Error(err)
+	}
+	if tree(t, w.home) != before {
+		t.Error("changed")
+	}
+	put(t, filepath.Join(w.saves, "one.dat"), "played")
+	before = tree(t, w.home)
+	if _, err := w.v.Undo(b.ID, true); !errors.Is(err, no) {
+		t.Error(err)
+	}
+	if tree(t, w.home) != before {
+		t.Error("changed")
+	}
+}
+
+func TestAfterAnOlderBackupNothingNewerIsUndone(t *testing.T) {
+	w := newWorld(t)
+	file := filepath.Join(w.saves, "one.dat")
+	first := w.backup(t)
+	put(t, file, "played")
+	second := w.backup(t)
+	w.v.Apply(second.ID, map[string][]byte{file: []byte("opened")})
+	if _, err := w.v.Undo(first.ID, true); err != nil {
+		t.Fatal(err)
+	}
+	if b, err := w.v.Latest(w.game); !errors.Is(err, ErrNothing) {
+		t.Error("undo would go forward: ", b, err)
+	}
+	third := w.backup(t)
+	w.v.Apply(third.ID, map[string][]byte{file: []byte("opened again")})
+	if b, err := w.v.Latest(w.game); err != nil || b.ID != third.ID {
+		t.Error(b, err)
+	}
+}

@@ -20,6 +20,9 @@ func (t *tag) set(name, value string) {
 // parse splits a script the way the engine's own parser does, with its
 // habits: a comment mark counts only at the start of a line, and a block
 // comment only on lines of its own.
+//
+// It stops at a number of tags that no game comes near: a small packed file
+// can hold a script that would fill the memory.
 func parse(text string) []*tag {
 	var out []*tag
 	comment, code := false, false
@@ -35,6 +38,9 @@ func parse(text string) []*tag {
 	}
 	for _, line := range strings.Split(strings.TrimPrefix(text, "\ufeff"), "\n") {
 		line = strings.TrimSpace(line)
+		if len(out) > most {
+			break
+		}
 		if strings.Contains(line, "endscript") {
 			code = false
 		}

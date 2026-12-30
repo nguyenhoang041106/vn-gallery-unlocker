@@ -7,6 +7,7 @@ import (
 	"encoding/binary"
 	"errors"
 	"io"
+	"slices"
 	"strings"
 	"sync"
 	"unicode/utf16"
@@ -120,7 +121,11 @@ func Decode(b []byte) (text string, form int, err error) {
 			list[i] = swap(c)
 		}
 	}
-	return string(utf16.Decode(list)), form, nil
+	text = string(utf16.Decode(list))
+	if !slices.Equal(utf16.Encode([]rune(text)), list) {
+		return "", 0, ErrSave // half a letter: it could not be written back as it was
+	}
+	return text, form, nil
 }
 
 func swap(c uint16) uint16 { return c&0xaaaa>>1 | c&0x5555<<1 }

@@ -21,6 +21,7 @@ var (
 	ErrAside      = errors.New("every entry that was found has a name that looks like something paid, a code or an age check, so all were left alone")
 	ErrNotPlayed  = errors.New("the game has not saved anything the gallery uses yet: start it once, close it and try again")
 	ErrOldStorage = errors.New("this game keeps its saves in the old browser storage, which this tool can back up but not change")
+	ErrUnity      = errors.New("this Unity game does not look like one made with Naninovel, and that is the only kind whose gallery this tool can open, so it changes nothing")
 	ErrCustom     = errors.New("this game has a gallery of its own that this tool does not understand, so it changes nothing")
 	ErrNoGallery  = errors.New("no gallery was found in this game's scripts. If it has one, it is of a kind this tool does not understand, so it changes nothing")
 )
@@ -36,6 +37,7 @@ type Plan struct {
 	Unclear  int    // left out because the game names them only while playing
 	Aside    int    // left out because of a name that looks like something paid
 	Other    int    // closed items that are not called pictures
+	Note     string // what to know before the unlock
 	Files    map[string][]byte
 }
 
@@ -183,7 +185,11 @@ func (g *Game) planWeb(p *Plan, marks []tyrano.Mark) error {
 		}
 		var change []leveldb.Entry
 		for key, value := range db.All() {
-			if !webKey(key, g.Tyrano.ID+"_sf") {
+			name, ok := webKey(key)
+			if ok && name != g.Tyrano.ID+"_sf" && strings.HasSuffix(name, "_sf") {
+				p.Note = "Another game keeps its saves in the same browser storage. An undo puts back the saves of both."
+			}
+			if !ok || name != g.Tyrano.ID+"_sf" {
 				continue
 			}
 			seen = true
@@ -243,9 +249,9 @@ func storage(dir string) (map[string][]byte, error) {
 // Browsers write a key as _, the address of the page, a zero and the name.
 // Names and values start with a byte that tells how the letters are
 // written: 0 for two bytes each, 1 for one.
-func webKey(key, name string) bool {
+func webKey(key string) (name string, ok bool) {
 	_, text, ok := strings.Cut(key, "\x00")
-	return ok && key[0] == '_' && string(utf16.Decode(webText([]byte(text)))) == name
+	return string(utf16.Decode(webText([]byte(text)))), ok && key[0] == '_'
 }
 
 func webText(b []byte) []uint16 {

@@ -8,6 +8,7 @@ import (
 	"strings"
 	"testing"
 
+	"vngalleryunlocker/leveldb"
 	"vngalleryunlocker/testgames"
 	"vngalleryunlocker/vault"
 )
@@ -271,5 +272,49 @@ func TestNScripterSaveFolderInTheGame(t *testing.T) {
 func TestSettingsOnTheVeryFirstLine(t *testing.T) {
 	if got := tyranoSettings("\ufeff;projectID = a;\n;b"); got["projectID"] != "a" {
 		t.Error(got)
+	}
+}
+
+func TestASaveFolderInsideAnother(t *testing.T) {
+	for _, dirs := range [][]string{{"sav", "sav/data"}, {"sav/data", "sav"}, {"sav", "SAV"}} {
+		root := t.TempDir()
+		g := &Game{Folder: root}
+		for _, d := range dirs {
+			os.MkdirAll(filepath.Join(root, d), 0o755)
+			System{GOOS: "windows", Env: func(string) string { return "" }}.saves(g, filepath.Join(root, d))
+		}
+		if len(g.Places) != 1 || !strings.EqualFold(g.Places[0].Path, filepath.Join(root, "sav")) {
+			t.Error(dirs, g.Places)
+		}
+	}
+}
+
+func TestSavesThatWindowsKeepsApart(t *testing.T) {
+	m := write(t)
+	g := m.open(t, "Old Harbour")
+	apart := filepath.Join(m.p.Env("LOCALAPPDATA"), "VirtualStore", strings.TrimPrefix(g.Folder, filepath.VolumeName(g.Folder)))
+	os.MkdirAll(apart, 0o755)
+	g = m.open(t, "Old Harbour")
+	if !strings.Contains(g.Protected, apart) {
+		t.Errorf("%q", g.Protected)
+	}
+}
+
+func TestTellsOfAnotherGameInTheSameStorage(t *testing.T) {
+	m := write(t)
+	g := m.open(t, "Rain Diary")
+	if p, err := g.Plan(); err != nil || p.Note != "" {
+		t.Fatal(p, err)
+	}
+	dir := filepath.Join(g.Places[0].Path, "leveldb")
+	files, _ := storage(dir)
+	db, err := leveldb.Open(files)
+	if err != nil {
+		t.Fatal(err)
+	}
+	name, log := db.Add([]leveldb.Entry{{Key: "_file://\x00\x01other_sf", Value: []byte("\x01x")}})
+	os.WriteFile(filepath.Join(dir, name), log, 0o644)
+	if p, err := g.Plan(); err != nil || !strings.Contains(p.Note, "Another game") {
+		t.Error(p, err)
 	}
 }

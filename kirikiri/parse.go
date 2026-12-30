@@ -516,6 +516,10 @@ func (p *tjsParser) comma() *expr {
 		p.next()
 		e = &expr{op: ",", list: []*expr{e, p.assign()}}
 	}
+	if p.depth++; p.depth > 300 {
+		return p.fail()
+	}
+	defer func() { p.depth-- }()
 	for p.is("if") {
 		p.next()
 		e = &expr{op: "if", list: []*expr{p.comma(), e}}

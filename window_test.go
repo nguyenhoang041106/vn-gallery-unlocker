@@ -109,7 +109,7 @@ func TestTheWindowBacksUpAndSaysWhatStopsIt(t *testing.T) {
 	ferry := filepath.Join(d.games, "Star Ferry")
 	var v view
 	ask(t, s, "POST", "/api/backup", request{Path: ferry}, &v)
-	if !strings.Contains(v.Problem, "gallery of its own") || !strings.Contains(v.Done, "every byte is right") || len(v.Backups) != 1 || v.CanUndo || v.New != 0 {
+	if !strings.Contains(v.Problem, "made with Naninovel") || !strings.Contains(v.Done, "every byte is right") || len(v.Backups) != 1 || v.CanUndo || v.New != 0 {
 		t.Errorf("%+v", v)
 	}
 	var e failure

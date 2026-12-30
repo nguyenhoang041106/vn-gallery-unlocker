@@ -134,7 +134,7 @@ func TestSaysWhenAGalleryIsNotUnderstood(t *testing.T) {
 
 func TestAUnityGameWithAGalleryOfItsOwn(t *testing.T) {
 	m := write(t)
-	for title, want := range map[string]error{"Star Ferry": ErrCustom, "Harbour Day": ErrRenPy} {
+	for title, want := range map[string]error{"Star Ferry": ErrUnity, "Harbour Day": ErrRenPy} {
 		if _, err := m.open(t, title).Plan(); !errors.Is(err, want) {
 			t.Error(title, err)
 		}
@@ -198,7 +198,7 @@ func TestNaninovelGamesWithoutAPlan(t *testing.T) {
 	}
 	data := filepath.Join(g.Folder, "Last Tram_Data")
 	os.RemoveAll(filepath.Join(data, "Managed"))
-	if _, err := g.Plan(); !errors.Is(err, ErrCustom) {
+	if _, err := g.Plan(); !errors.Is(err, ErrUnity) {
 		t.Error(err)
 	}
 	os.MkdirAll(filepath.Join(data, "il2cpp_data", "Metadata"), 0o755)

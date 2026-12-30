@@ -6,9 +6,11 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"maps"
 	"os"
 	"path"
 	"path/filepath"
+	"runtime"
 	"sort"
 	"strings"
 	"time"
@@ -65,7 +67,7 @@ type Root struct {
 
 func (r *Root) find(name string) *Entry {
 	for i := range r.Entries {
-		if r.Entries[i].Name == name {
+		if key(r.Entries[i].Name) == key(name) {
 			return &r.Entries[i]
 		}
 	}
@@ -146,13 +148,23 @@ func scanAll(places []Place) ([]Root, error) {
 	return out, nil
 }
 
+// fold is for disks that take large and small letters for the same.
+var fold = runtime.GOOS == "windows"
+
+func key(file string) string {
+	if fold {
+		return strings.ToLower(file)
+	}
+	return file
+}
+
 // contents maps every file to its hash.
 func contents(roots []Root) map[string]string {
 	out := map[string]string{}
 	for i := range roots {
 		for _, e := range roots[i].Entries {
 			if !e.Dir {
-				out[roots[i].file(e.Name)] = e.Hash
+				out[key(roots[i].file(e.Name))] = e.Hash
 			}
 		}
 	}
@@ -175,6 +187,12 @@ func (v *Vault) restore(b *Backup) error {
 		for _, e := range want.Entries {
 			file := want.file(e.Name)
 			is := now.find(e.Name)
+			if is != nil && is.Name != e.Name {
+				// The same file under a name in other letters.
+				if err := os.Rename(want.file(is.Name), file); err != nil && !errors.Is(err, os.ErrNotExist) {
+					return err
+				}
+			}
 			switch {
 			case is != nil && is.Dir != e.Dir:
 				if err := os.RemoveAll(file); err != nil {
@@ -218,7 +236,11 @@ func (v *Vault) restore(b *Backup) error {
 			}
 		}
 	}
-	return nil
+	now, err := scanAll(b.places())
+	if err == nil && !maps.Equal(contents(now), contents(b.Roots)) {
+		err = errors.New("the saves could not be put back as they were")
+	}
+	return err
 }
 
 func (v *Vault) put(file string, data []byte, at time.Time) error {

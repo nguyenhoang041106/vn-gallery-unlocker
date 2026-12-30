@@ -17,6 +17,7 @@ func In(folder string) ([]string, error) {
 	}
 	defer syscall.CloseHandle(list)
 	var out []string
+	inside := within(folder)
 	e := syscall.ProcessEntry32{}
 	e.Size = uint32(unsafe.Sizeof(e))
 	for err = syscall.Process32First(list, &e); err == nil; err = syscall.Process32Next(list, &e) {
@@ -33,7 +34,7 @@ func In(folder string) ([]string, error) {
 		ok, _, _ := fullName.Call(uintptr(h), 0, uintptr(unsafe.Pointer(&buf[0])), uintptr(unsafe.Pointer(&n)))
 		syscall.CloseHandle(h)
 		if ok != 0 {
-			if exe := syscall.UTF16ToString(buf[:n]); inside(folder, exe) {
+			if exe := syscall.UTF16ToString(buf[:n]); inside(exe) {
 				out = append(out, filepath.Base(exe))
 			}
 		}
