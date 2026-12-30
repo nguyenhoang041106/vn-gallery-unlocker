@@ -378,7 +378,8 @@ func TestAFileWhoseNameChangedItsCase(t *testing.T) {
 	if err := w.v.Apply(b.ID, map[string][]byte{filepath.Join(w.saves, "one.dat"): []byte("opened")}); err != nil {
 		t.Fatal(err)
 	}
-	os.Rename(filepath.Join(w.saves, "one.dat"), filepath.Join(w.saves, "ONE.DAT"))
+	os.Remove(filepath.Join(w.saves, "one.dat"))
+	put(t, filepath.Join(w.saves, "ONE.DAT"), "opened")
 	if b, _ = w.v.Latest(w.game); b == nil {
 		t.Fatal("no backup")
 	}
@@ -388,7 +389,11 @@ func TestAFileWhoseNameChangedItsCase(t *testing.T) {
 	if _, err := w.v.Undo(b.ID, false); err != nil {
 		t.Fatal(err)
 	}
-	if now := tree(t, w.saves); now != before {
+	if same, _, err := w.v.State(b); !same || err != nil {
+		t.Error("not put back: ", err)
+	}
+	// Windows is free to keep the name in the letters it has now.
+	if now := tree(t, w.saves); now != before && runtime.GOOS != "windows" {
 		t.Errorf("%s\nnot\n%s", now, before)
 	}
 }

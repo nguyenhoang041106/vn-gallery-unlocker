@@ -189,7 +189,7 @@ picture files and the names of the scenes can be looked at.
   on a real Windows PC.
 - The Naninovel part was never tried with that add-on or with a real game, only
   on made-up saves. Naninovel is not open source, so the form of its save was
-  taken from its documentation and from three open source tools of other people
+  taken from its documentation and from open source tools of other people
   that read such saves. Look closely at the first game you try, and use undo if
   its gallery looks wrong.
 - KiriKiri Z was only used to check how the game and its saves are found. It
